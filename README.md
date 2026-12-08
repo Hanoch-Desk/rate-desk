@@ -1,5 +1,7 @@
 # Rate Desk
 
+<p><img src="assets/mark.svg" width="48" height="48" alt="Rate Desk mark"></p>
+
 A one-file quote desk for freight forwarders. Paste what the carrier or desk sent you, and get a clean quote block you can send to the customer.
 
 No build step, no server, no account. One `index.html`, runs from `file://`.
@@ -73,6 +75,15 @@ Pages serves straight from the repo root, since the app *is* `index.html`:
 
 1. Push to GitHub.
 2. **Settings → Pages → Source: Deploy from a branch → `main` / `/ (root)`.**
+
+## Brand
+
+The mark is the quote block itself: five bars on a 64 grid — carrier, price, ETD, transit, free days — with the price row drawn full width. The app icon is the same drawing cut to three bars so it survives 16px, and the wordmark is type only with a hairline under it for the desk edge.
+
+- `assets/mark.svg` — primary mark, five bars
+- `assets/tile.svg` — app icon
+- `assets/favicon.svg`, `favicon.ico` — 16 / 32 / 48
+- [`brand.html`](brand.html) — the four studies, with the three chosen options marked
 
 ## License
 
