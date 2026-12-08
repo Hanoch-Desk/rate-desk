@@ -48,6 +48,8 @@ One carrier per block, blocks separated by a blank line. `Valid 12.20` replaces 
 
 ## Details worth knowing
 
+- **Saving is automatic.** Every change — a pasted rate, a markup edit, a saved quote — is written to `localStorage` immediately, and a quiet `Saved 12:04` appears in the header. There is no save button.
+- **Auto-save to a file.** Export → *Auto-save to file…* picks a JSON file once. From then on every change is written to that file on disk (debounced, ~1s), so your rate book exists outside the browser. Chrome and Edge only; the browser re-asks for permission once per session.
 - **Sorting.** Click any column header. Numeric columns sort by value, empty cells always sink to the bottom, dates default to newest first.
 - **Export.** CSV for Excel (one row per rate, UTF-8 BOM so Excel opens it cleanly) or JSON for a full backup including customers and quote history.
 - **Import.** Accepts `.json` and `.csv`, and **merges — it never overwrites the file in the app**. Rates dedupe on carrier + lane + currency, newer timestamps win, older ones are skipped. Importing the same file twice adds nothing.
@@ -55,7 +57,7 @@ One carrier per block, blocks separated by a blank line. `Valid 12.20` replaces 
 
 ## Data
 
-Everything lives in `localStorage` under `quote_desk_v2`. Nothing is sent anywhere — the page makes no network requests at all. Clearing site data clears the desk, so export a JSON backup before you do.
+Everything lives in `localStorage` under `quote_desk_v2`, written on every change. Nothing is sent anywhere — the page makes no network requests at all. Data does not travel between machines: export a JSON (or link an auto-save file) and import it on the other computer. Clearing site data clears the desk, so keep a file backup.
 
 ## Run it
 
