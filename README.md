@@ -1,0 +1,77 @@
+# Rate Desk
+
+A one-file quote desk for freight forwarders. Paste what the carrier or desk sent you, and get a clean quote block you can send to the customer.
+
+No build step, no server, no account. One `index.html`, runs from `file://`.
+
+![Quote view](docs/quote.png)
+
+## The problem
+
+Ocean rates arrive from a dozen places — carrier emails, WeChat, a colleague's spreadsheet — in a dozen shapes. Most of them are near-identical, and every customer asks for the same three lanes. Retyping them into a quote is the part of the job that never ends.
+
+Rate Desk keeps one record per **carrier × lane × currency**, and lets you pick the rows you want and copy a fixed-format quote block.
+
+## What it does
+
+- **Paste to parse.** Drop any carrier message into the box. Carriers, ports, 20GP/40HQ, air rate (`$9.4/KG`), ETD or validity, transit time and free days are all picked out. No "Parse" click needed — parsing fires on paste.
+- **One row per lane.** Re-entering the same carrier + lane + currency updates that row instead of duplicating it, and keeps the previous 40HQ price so you get a `↓` / `↑` marker.
+- **Stale rates are visible.** `Expired` when the validity date has passed, `Sailed` when the ETD is behind you.
+- **Markup per customer.** Fixed per box or percentage, remembered per customer name, applied to container prices only (air stays as quoted).
+- **Clean output.** The quote block format below, sorted by 40HQ price, blank line between carriers.
+- **History.** Every saved quote is kept, with a "use last quote" line so you don't undercut yourself on a repeat enquiry.
+
+## The quote block
+
+```
+CMA
+$5800/7100
+ETD 12.13
+TT 43 days
+21 free days
+```
+
+One carrier per block, blocks separated by a blank line. `Valid 12.20` replaces the ETD line when the rate is quoted as a validity window. When more than one lane is selected, a `Shenzhen - Los Angeles` header is added above each lane.
+
+## Views
+
+| View | What it's for |
+| --- | --- |
+| **Entry** | Paste a message, fix anything the parser got wrong, save to the rate list |
+| **Rates** | The rate book, grouped by lane, sortable, with edit/delete |
+| **Quote** | Pick rows, set markup, copy the block |
+| **History** | Saved quotes and per-customer markup |
+
+![Entry view](docs/entry.png)
+
+![Rates view](docs/lib.png)
+
+## Details worth knowing
+
+- **Sorting.** Click any column header. Numeric columns sort by value, empty cells always sink to the bottom, dates default to newest first.
+- **Export.** CSV for Excel (one row per rate, UTF-8 BOM so Excel opens it cleanly) or JSON for a full backup including customers and quote history.
+- **Import.** Accepts `.json` and `.csv`, and **merges — it never overwrites the file in the app**. Rates dedupe on carrier + lane + currency, newer timestamps win, older ones are skipped. Importing the same file twice adds nothing.
+- **Keyboard.** `Ctrl/Cmd + Enter` saves on Entry and copies on Quote. `Esc` closes the dialog. `Enter` on the paste preview jumps to the same column of the next row.
+
+## Data
+
+Everything lives in `localStorage` under `quote_desk_v2`. Nothing is sent anywhere — the page makes no network requests at all. Clearing site data clears the desk, so export a JSON backup before you do.
+
+## Run it
+
+```bash
+open index.html          # macOS
+start index.html         # Windows
+python3 -m http.server   # or serve it on http://localhost:8000
+```
+
+## Deploy
+
+Pages serves straight from the repo root, since the app *is* `index.html`:
+
+1. Push to GitHub.
+2. **Settings → Pages → Source: Deploy from a branch → `main` / `/ (root)`.**
+
+## License
+
+MIT

@@ -1,0 +1,1423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rate Desk</title>
+
+<style>
+:root{
+  /* 颜色：单色相 6 阶 + 一个强调色（Radix 12 阶语义映射） */
+  --paper:#ffffff;      /* 阶1 应用背景 */
+  --surface:#ffffff;    /* 阶2 表面 */
+  --surface-2:#f5f5f7;  /* 阶3/4 悬停、次级块 */
+  --line:#f0f0f2;       /* 阶6 分隔细线 */
+  --line-2:#e8e8ed;     /* 阶7 元件边框 */
+  --ink:#1d1d1f;        /* 阶12 正文 */
+  --ink-2:#6e6e73;      /* 阶11 次要文字 */
+  --ink-3:#86868b;      /* 占位、弱化 */
+  --accent:#0071e3;
+  --accent-2:#0062c4;
+  --danger:#d70015;
+  --accent-3:#00539f;
+  --on-accent:#ffffff;
+  --overlay:rgba(0,0,0,.4);
+
+  /* 字号：只有四档 */
+  --fs-11:11px;
+  --fs-12:12px;
+  --fs-13:14px;
+  --fs-14:15px;
+
+  /* 间距：4 的倍数 */
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
+
+  /* 尺寸 */
+  --row:44px;
+  --ctl:32px;
+  --r:10px;
+
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,"Segoe UI",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:var(--fs-13);line-height:1.55;
+  font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+p{margin:0}
+.hidden{display:none!important}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.count{font-family:var(--mono);font-size:var(--fs-12);color:var(--ink-3)}
+.w70{width:70px}.w90{width:90px}.w110{width:110px}.w140{width:140px}.w160{width:160px}.w180{width:180px}
+.lede{font-size:var(--fs-13);color:var(--ink-2)}
+
+/* ---------- 顶栏 ---------- */
+.top{position:sticky;top:0;z-index:30;background:var(--paper);border-bottom:1px solid var(--line-2)}
+.top .wrap{max-width:1060px;margin:0 auto;height:48px;display:flex;align-items:center;gap:var(--s6);padding:0 var(--s4)}
+.mark{font-size:var(--fs-14);font-weight:600;white-space:nowrap}
+.nav{display:flex;gap:var(--s4);flex:1}
+.nav a{color:var(--ink-2);font-size:var(--fs-13);line-height:46px;border-bottom:2px solid transparent;padding:0 2px}
+.nav a:hover{color:var(--ink)}
+.nav a.on{color:var(--ink);font-weight:500;border-bottom-color:var(--ink)}
+.tools{display:flex;gap:var(--s1)}
+
+main{max-width:1060px;margin:0 auto;padding:var(--s5) var(--s4) 96px}
+.view{display:none}
+.view.on{display:block}
+
+/* ---------- 控件 ---------- */
+.bar{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:flex-end;margin-bottom:var(--s3)}
+.bar.tight{margin-bottom:0}
+.fld{display:flex;flex-direction:column;gap:2px;min-width:0}
+.fld.mt{margin-top:var(--s3)}
+.fld>span{font-size:var(--fs-11);color:var(--ink-3)}
+.inline{display:flex;gap:var(--s1);align-items:center}
+.arrow{color:var(--ink-3);font-size:var(--fs-12);padding-bottom:9px}
+input,select,textarea{
+  font:inherit;font-size:var(--fs-13);color:var(--ink);background:var(--surface);
+  border:1px solid var(--line-2);border-radius:var(--r);padding:0 11px;height:var(--ctl);outline:none;
+  transition:border-color .12s ease,box-shadow .12s ease;
+}
+textarea{height:auto;padding:var(--s3);line-height:1.75;width:100%;resize:none;font-family:var(--mono);font-size:var(--fs-13)}
+input:hover,select:hover,textarea:hover{border-color:var(--ink-3)}
+input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,113,227,.22);outline:none}
+input::placeholder,textarea::placeholder{color:var(--ink-3)}
+select{padding-right:4px;cursor:pointer}
+.chk{display:flex;align-items:center;gap:6px;font-size:var(--fs-12);color:var(--ink-2);height:var(--ctl);white-space:nowrap;cursor:pointer}
+input[type=checkbox]{height:16px;width:16px;padding:0;accent-color:var(--accent);cursor:pointer}
+
+.btn{
+  height:var(--ctl);padding:0 14px;border:1px solid transparent;background:var(--surface-2);color:var(--ink);
+  border-radius:980px;font:inherit;font-size:var(--fs-12);cursor:pointer;white-space:nowrap;
+  transition:background .12s ease,border-color .12s ease;
+}
+.btn:hover{background:#ebebef}
+.btn:active{background:#e0e0e5}
+.btn:focus-visible{outline:3px solid rgba(0,113,227,.35);outline-offset:1px}
+.btn:disabled{color:var(--ink-3);background:var(--surface-2);cursor:not-allowed;opacity:.6}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:500}
+.btn.primary:hover{background:var(--accent-2);border-color:var(--accent-2)}
+.btn.primary:active{background:var(--accent-3)}
+.btn.quiet{border-color:transparent;background:transparent;color:var(--ink-2)}
+.btn.quiet:hover{background:var(--surface-2);color:var(--ink)}
+.btn.sm{height:28px;padding:0 11px;font-size:var(--fs-12)}
+.btn.link{border:0;background:none;color:var(--ink-2);padding:0 var(--s1);height:auto;font-size:var(--fs-12);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line-2)}
+.btn.link:hover{color:var(--accent);background:none}
+
+/* ---------- 表 ---------- */
+.tbl{overflow:auto}
+.tbl.tall{max-height:360px}
+table{width:100%;border-collapse:collapse;font-size:var(--fs-13);table-layout:fixed}
+th,td{overflow:hidden;text-overflow:ellipsis}
+th{
+  text-align:left;font-weight:400;font-size:var(--fs-12);color:var(--ink-3);
+  height:36px;padding:0 var(--s2);border-bottom:1px solid var(--line-2);
+  background:var(--paper);white-space:nowrap;position:sticky;top:0;z-index:2;
+}
+td{height:var(--row);padding:0 var(--s2);border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:var(--surface-2)}
+#pickTable tbody tr{cursor:pointer}
+th.sort{cursor:pointer;user-select:none;-webkit-user-select:none;white-space:nowrap}
+th.sort:hover{color:var(--ink)}
+th.sort i{font-style:normal;margin-left:3px;color:var(--accent);font-size:11px;vertical-align:1px}
+th.sort.on{color:var(--ink)}
+.expwrap{position:relative;display:inline-flex}
+.expmenu{position:absolute;right:0;top:calc(100% + 8px);background:var(--paper);border:1px solid var(--line-2);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.12);padding:4px;min-width:158px;z-index:60}
+.expmenu button{display:block;width:100%;text-align:left;background:none;border:0;font:inherit;font-size:13px;color:var(--ink);padding:8px 10px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.expmenu button:hover{background:var(--surface-2)}
+td.n,th.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
+th.pick,td.pick{width:26px;padding-left:2px;padding-right:0}
+tr.grp td{background:var(--surface-2);height:28px;font-size:var(--fs-12);color:var(--ink-2)}
+.grp-in{display:flex;align-items:center;justify-content:space-between;gap:var(--s3)}
+tr.grp b{color:var(--ink);font-weight:600}
+tr.grp .best{color:var(--accent);font-weight:600}
+td .car{font-weight:500}
+td .sub,.sub{font-size:var(--fs-12);color:var(--ink-3)}
+.best-n{color:var(--accent);font-weight:600}
+.empty{padding:var(--s6) var(--s2);color:var(--ink-3);font-size:var(--fs-12);text-align:center}
+
+/* ---------- 区块 ---------- */
+.sec{border-top:1px solid var(--line);margin-top:var(--s5);padding-top:var(--s3)}
+.sec-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);margin:var(--s5) 0 var(--s2)}
+.sec-head:first-child{margin-top:0}
+.sec-head h2{font-size:var(--fs-12);font-weight:500;color:var(--ink-2);margin:0}
+.sec-head .row{display:flex;gap:var(--s1);align-items:center}
+
+/* ---------- 录入 ---------- */
+.batch{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:flex-end;margin-bottom:var(--s3)}
+#paste{min-height:246px;display:block}
+
+/* ---------- 输出 ---------- */
+.out{
+  border:1px solid var(--line-2);border-radius:14px;
+  background:#fbfbfd;margin:0;padding:var(--s4) var(--s5);
+  font-family:var(--mono);font-size:var(--fs-13);line-height:1.78;white-space:pre-wrap;word-break:break-word;
+  min-height:200px;color:var(--ink);
+}
+.out .ph{color:var(--ink-3);font-size:var(--fs-12);font-family:var(--sans)}
+.picked{display:flex;flex-wrap:wrap;gap:var(--s1);margin:var(--s1) 0 0}
+.tag{background:var(--surface);border:1px solid var(--line-2);border-radius:980px;padding:1px 10px;font-size:var(--fs-12);color:var(--ink-2);display:inline-flex;gap:6px;align-items:center;height:24px}
+.tag b{font-weight:500;color:var(--ink)}
+.tag .tp{font-family:var(--mono);font-size:var(--fs-12);color:var(--ink-3)}
+.rowacts{opacity:0;pointer-events:none;transition:opacity .1s ease}
+tbody tr:hover .rowacts,tbody tr:focus-within .rowacts{opacity:1;pointer-events:auto}
+.tag button{border:0;background:none;color:var(--ink-3);cursor:pointer;font-size:var(--fs-12);padding:0;line-height:1}
+.tag button:hover{color:var(--danger)}
+
+/* 状态 */
+.flag{font-size:var(--fs-11);margin-left:6px;white-space:nowrap;color:var(--ink-3)}
+.flag.warn{color:var(--danger)}
+.dl{font-size:var(--fs-11);margin-left:2px}
+.dl.up{color:var(--danger)}
+.dl.dn{color:var(--accent)}
+.note-line{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1) var(--s3);margin-top:var(--s2);font-size:var(--fs-12);color:var(--ink-3);min-height:20px}
+.note-line b{font-weight:500;color:var(--ink-2)}
+.warn0{font-size:var(--fs-11);font-weight:500;color:var(--danger)}
+.mtxt{font-size:var(--fs-13);color:var(--ink-2);margin:0}
+.out.plain{border-color:var(--line-2);max-height:56vh;overflow:auto}
+
+/* 弹窗 + 提示 */
+.modal{position:fixed;inset:0;background:var(--overlay);display:flex;align-items:center;justify-content:center;z-index:80;padding:var(--s5)}
+.mbox{background:var(--surface);border:1px solid var(--line-2);border-radius:14px;width:100%;max-width:620px;max-height:88vh;overflow:auto;padding:var(--s5);box-shadow:0 24px 60px rgba(0,0,0,.18)}
+.mbox h2{font-size:var(--fs-13);font-weight:500;margin:0 0 var(--s4)}
+.mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s3)}
+@media(max-width:680px){.mgrid{grid-template-columns:1fr 1fr}}
+.mfoot{display:flex;justify-content:flex-end;gap:var(--s2);margin-top:var(--s5)}
+#toast{position:fixed;left:var(--s5);bottom:var(--s5);background:var(--ink);color:var(--on-accent);font-size:var(--fs-12);padding:8px 16px;border-radius:980px;opacity:0;transform:translateY(6px);transition:.18s ease;pointer-events:none;z-index:90}
+#toast.on{opacity:1;transform:none}
+
+/* 单元格内编辑 */
+td input.cell,td select.cell{height:30px;border-color:transparent;background:transparent;padding:0 var(--s1);width:100%;border-radius:6px;font-size:var(--fs-13)}
+td input.cell.mono{padding-left:var(--s1)}
+td input.cell:hover,td select.cell:hover{border-color:var(--line-2);background:var(--surface)}
+td input.cell:focus,td select.cell:focus{border-color:var(--accent);background:var(--surface);outline:none}
+
+@media(max-width:720px){
+  .top .wrap{gap:var(--s4);padding:0 var(--s3);height:46px}
+  .nav{gap:var(--s3)}
+  .nav a{font-size:var(--fs-13);line-height:44px}
+  main{padding:var(--s4) var(--s3) 72px}
+  .tools{display:none}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="mark">Rate Desk</div>
+    <nav class="nav" id="nav">
+      <a href="#in" data-v="in">Entry</a>
+      <a href="#lib" data-v="lib">Rates</a>
+      <a href="#quote" data-v="quote">Quote</a>
+      <a href="#rec" data-v="rec">History</a>
+    </nav>
+    <div class="tools">
+      <div class="expwrap">
+        <button class="btn quiet sm" id="btnExport">Export</button>
+        <div class="expmenu hidden" id="expMenu">
+          <button data-x="csv">CSV · Excel</button>
+          <button data-x="json">JSON · backup</button>
+        </div>
+      </div>
+      <button class="btn quiet sm" id="btnImport">Import</button>
+      <input type="file" id="fileIn" accept=".json,.csv,text/csv,application/json" hidden>
+    </div>
+  </div>
+</header>
+
+<main>
+
+<!-- ============ Entry ============ -->
+<section id="v-in" class="view on">
+  <div class="batch">
+    <label class="fld"><span>POL</span><input id="bPol" class="w140" placeholder="Shenzhen"></label>
+    <span class="arrow">→</span>
+    <label class="fld"><span>POD</span><input id="bPod" class="w140" placeholder="Los Angeles"></label>
+    <label class="fld"><span>Source</span><input id="bSrc" class="w140" placeholder="Desk / Linda"></label>
+    <button class="btn" id="btnParse">Parse</button>
+    <button class="btn quiet" id="btnManual">Add</button>
+  </div>
+
+  <textarea id="paste" spellcheck="false" placeholder="Please paste your quotation in this section！"></textarea>
+
+  <div id="preview" class="hidden">
+    <div class="sec-head">
+      <h2>Parsed <span class="count" id="pCount">0</span></h2>
+      <div class="row">
+        <button class="btn quiet sm" id="btnDropRows">Discard</button>
+        <button class="btn primary sm" id="btnSaveRows">Save to rates</button>
+      </div>
+    </div>
+    <div class="tbl"><table id="pTable"></table></div>
+  </div>
+</section>
+
+<!-- ============ Rates ============ -->
+<section id="v-lib" class="view">
+  <div class="bar">
+    <input id="fq" class="w180" placeholder="Search carrier / port">
+    <select id="fpol" class="w110"></select>
+    <select id="fpod" class="w110"></select>
+    <select id="fcar" class="w110"></select>
+    <label class="chk"><input type="checkbox" id="fgrp" checked>Group by lane</label>
+    <button class="btn quiet sm" id="fReset">Reset</button>
+    <span class="count" id="libN"></span>
+  </div>
+  <div class="tbl"><table id="libTable"></table></div>
+</section>
+
+<!-- ============ Quote ============ -->
+<section id="v-quote" class="view">
+  <div class="bar">
+    <input id="qSearch" class="w160" placeholder="Search carrier, port">
+    <select id="qPol" class="w110"></select>
+    <select id="qPod" class="w110"></select>
+  </div>
+  <div class="tbl tall"><table id="pickTable"></table></div>
+  <div class="picked" id="picked"></div>
+
+  <div class="sec">
+    <div class="bar tight">
+      <label class="fld"><span>Customer</span><input id="qCust" class="w180" list="custList" placeholder="Pacific Rim Logistics"><datalist id="custList"></datalist></label>
+      <label class="fld"><span>Markup</span>
+        <span class="inline">
+          <select id="qMkType" class="w110"><option value="fixed">Per box</option><option value="pct">Percent</option></select>
+          <input id="qMkVal" class="w70" value="0" inputmode="decimal">
+        </span>
+      </label>
+      <label class="fld"><span>Round</span>
+        <select id="qRound" class="w90"><option value="">None</option><option value="10">10</option><option value="50">50</option><option value="100">100</option></select>
+      </label>
+      <label class="chk"><input type="checkbox" id="qLane">Lane header</label>
+      <label class="chk"><input type="checkbox" id="qNote">Include note</label>
+      <button class="btn quiet sm" id="qRemember">Save markup</button>
+    </div>
+  </div>
+
+  <div class="sec-head">
+    <h2>Quote text</h2>
+    <div class="row">
+      <button class="btn" id="btnCopy">Copy</button>
+      <button class="btn primary" id="btnSaveQuote">Save quote</button>
+    </div>
+  </div>
+  <pre class="out" id="out"><span class="ph">Nothing selected</span></pre>
+  <div class="note-line" id="lastq"></div>
+</section>
+
+<!-- ============ History ============ -->
+<section id="v-rec" class="view">
+  <div class="sec-head"><h2>Customer markups</h2></div>
+  <div class="tbl"><table id="custTable"></table></div>
+  <div class="sec-head"><h2>Quote history</h2></div>
+  <div class="tbl"><table id="recTable"></table></div>
+</section>
+
+</main>
+
+<div id="modal" class="modal hidden"></div>
+<div id="toast"></div>
+<script>
+/* ---------- 基础 ---------- */
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2, 9);
+const num = v => { const n = parseFloat(String(v).replace(/[^\d.\-]/g, '')); return isNaN(n) ? 0 : n; };
+const fmt = n => {
+  if (n === '' || n === null || n === undefined) return '';
+  const x = Math.round(num(n) * 100) / 100;
+  return x % 1 === 0 ? String(x) : String(x);
+};
+const p2 = n => String(n).padStart(2, '0');
+const curSym = c => c === 'CNY' ? '¥' : c === 'EUR' ? '€' : '$';
+const todayISO = () => { const d = new Date(); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
+const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
+const dstr = ts => { if (!ts) return ''; const d = new Date(ts); return p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
+
+/* 日期 → 是否已过。12.13 这类没写年份的，按未来最近的年份算 */
+function etdISO(s) {
+  const t = String(s || '').trim();
+  let m = t.match(/^(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})$/);
+  if (m) return m[1] + '-' + p2(m[2]) + '-' + p2(m[3]);
+  m = t.match(/^(\d{1,2})[.\-\/](\d{1,2})$/);
+  if (m) {
+    const y = new Date().getFullYear();
+    let iso = y + '-' + p2(m[1]) + '-' + p2(m[2]);
+    const gap = (new Date(todayISO() + 'T00:00:00') - new Date(iso + 'T00:00:00')) / 86400000;
+    if (gap > 200) iso = (y + 1) + '-' + p2(m[1]) + '-' + p2(m[2]);
+    return iso;
+  }
+  return '';
+}
+function rxState(r) {
+  const iso = etdISO(r && r.etd);
+  if (!iso) return null;
+  const days = Math.round((new Date(iso + 'T00:00:00') - new Date(todayISO() + 'T00:00:00')) / 86400000);
+  return { days: days, over: days < 0, iso: iso, valid: (r && r.etdMode) === 'VALID' };
+}
+const staleOf = r => { const s = rxState(r); return !!(s && s.over); };
+function flagOf(r) {
+  const s = rxState(r);
+  if (!s || !s.over) return '';
+  return s.valid
+    ? '<span class="flag warn" title="Expiry passed">Expired</span>'
+    : '<span class="flag" title="ETD passed">Sailed</span>';
+}
+let toastT;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 1900);
+}
+
+/* ---------- 数据 ---------- */
+const KEY = 'quote_desk_v2';
+let S = { rates: [], customers: [], quotes: [] };
+try { const raw = localStorage.getItem(KEY); if (raw) { const o = JSON.parse(raw); S = { rates: o.rates || [], customers: o.customers || [], quotes: o.quotes || [] }; } } catch (e) {}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Storage write failed — export a backup'); } }
+
+/* ---------- 港口 ---------- */
+const PORTS = [
+['深圳','Shenzhen','SZX'],['蛇口','Shekou','SHE'],['盐田','Yantian','YTN'],['赤湾','Chiwan','CWN'],
+['南沙','Nansha','NSA'],['广州','Guangzhou','CAN'],['上海','Shanghai','SHA'],['宁波','Ningbo','NGB'],
+['厦门','Xiamen','XMN'],['福州','Fuzhou','FOC'],['青岛','Qingdao','TAO'],['天津','Tianjin','TSN'],
+['大连','Dalian','DLC'],['连云港','Lianyungang','LYG'],['太仓','Taicang','TAC'],['南京','Nanjing','NKG'],
+['武汉','Wuhan','WUH'],['重庆','Chongqing','CKG'],['中山','Zhongshan','ZSN'],['佛山','Foshan','FOS'],
+['珠海','Zhuhai','ZUH'],['汕头','Shantou','SWA'],['香港','Hong Kong','HKG'],['高雄','Kaohsiung','KHH'],
+['基隆','Keelung','KEL'],['台中','Taichung','TXG'],['台北','Taipei','TPE'],
+['洛杉矶','Los Angeles','LAX'],['长滩','Long Beach','LGB'],['纽约','New York','NYC'],['诺福克','Norfolk','ORF'],
+['萨凡纳','Savannah','SAV'],['西雅图','Seattle','SEA'],['塔科马','Tacoma','TCM'],['奥克兰','Oakland','OAK'],
+['休斯顿','Houston','HOU'],['芝加哥','Chicago','CHI'],['迈阿密','Miami','MIA'],['巴尔的摩','Baltimore','BAL'],
+['波士顿','Boston','BOS'],['杰克逊维尔','Jacksonville','JAX'],['莫比尔','Mobile','MOB'],['查尔斯顿','Charleston','CHS'],
+['达拉斯','Dallas','DAL'],['孟菲斯','Memphis','MEM'],['亚特兰大','Atlanta','ATL'],['底特律','Detroit','DTW'],
+['汉堡','Hamburg','HAM'],['鹿特丹','Rotterdam','RTM'],['安特卫普','Antwerp','ANR'],['勒阿弗尔','Le Havre','LEH'],
+['不来梅哈芬','Bremerhaven','BRV'],['费利克斯托','Felixstowe','FXT'],['南安普顿','Southampton','SOU'],
+['伦敦','London','LON'],['热那亚','Genoa','GOA'],['瓦伦西亚','Valencia','VLC'],['巴塞罗那','Barcelona','BCN'],
+['马赛','Marseille','MRS'],['比雷埃夫斯','Piraeus','PIR'],['伊斯坦布尔','Istanbul','IST'],['圣彼得堡','St. Petersburg','LED'],
+['新加坡','Singapore','SIN'],['胡志明','Ho Chi Minh','SGN'],['海防','Haiphong','HPH'],['林查班','Laem Chabang','LCB'],
+['曼谷','Bangkok','BKK'],['马尼拉','Manila','MNL'],['雅加达','Jakarta','JKT'],['巴生','Port Klang','PKG'],
+['槟城','Penang','PEN'],['科伦坡','Colombo','CMB'],['加尔各答','Kolkata','CCU'],['钦奈','Chennai','MAA'],
+['杰贝阿里','Jebel Ali','JEA'],['迪拜','Dubai','DXB'],['达曼','Dammam','DMM'],['吉达','Jeddah','JED'],
+['悉尼','Sydney','SYD'],['墨尔本','Melbourne','MEL'],['布里斯班','Brisbane','BNE'],['弗里曼特尔','Fremantle','FRE'],
+['东京','Tokyo','TYO'],['横滨','Yokohama','YOK'],['神户','Kobe','UKB'],['大阪','Osaka','OSA'],
+['名古屋','Nagoya','NGO'],['釜山','Busan','PUS'],['仁川','Incheon','INC'],
+['桑托斯','Santos','SSZ'],['布宜诺斯艾利斯','Buenos Aires','BUE'],['卡亚俄','Callao','CLL'],
+['曼萨尼约','Manzanillo','ZLO'],['瓜亚基尔','Guayaquil','GYE']
+];
+const P_ZH = new Map(), P_EN = new Map(), P_CD = new Map();
+PORTS.forEach(p => {
+  P_ZH.set(p[0], p);
+  if (!P_EN.has(p[1].toUpperCase())) P_EN.set(p[1].toUpperCase(), p);
+  if (p[2] && !P_CD.has(p[2])) P_CD.set(p[2], p);
+});
+function portObj(name) {
+  const s = String(name || '').trim();
+  if (!s) return null;
+  return P_ZH.get(s) || P_EN.get(s.toUpperCase()) || P_CD.get(s.toUpperCase()) || null;
+}
+function portEN(name) { const o = portObj(name); return o ? o[1] : String(name || ''); }
+function portZH(name) { const o = portObj(name); return o ? o[0] : String(name || ''); }
+const ALIAS = [];
+PORTS.forEach(p => {
+  ALIAS.push({ key: p[0], word: false, obj: p });
+  ALIAS.push({ key: p[1].toUpperCase(), word: true, obj: p });
+  if (p[2]) ALIAS.push({ key: p[2], word: true, obj: p });
+});
+ALIAS.sort((a, b) => b.key.length - a.key.length);
+const rxEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function portsIn(line) {
+  const up = line.toUpperCase(), hits = [];
+  ALIAS.forEach(a => {
+    let idx = -1;
+    if (a.word) {
+      const m = up.match(new RegExp('(^|[^A-Z])(' + rxEsc(a.key) + ')([^A-Z]|$)'));
+      if (m) idx = m.index + (m[1] ? m[1].length : 0);
+    } else idx = line.indexOf(a.key);
+    if (idx >= 0) hits.push({ i: idx, len: a.key.length, obj: a.obj });
+  });
+  hits.sort((x, y) => (x.i - y.i) || (y.len - x.len));
+  const out = [];
+  hits.forEach(h => {
+    const last = out[out.length - 1];
+    if (last && h.i < last.i + last.len) return;
+    out.push(h);
+  });
+  return out;
+}
+
+/* ---------- 船司 ---------- */
+const CARRIERS = [
+['CMA CGM', ['CMA CGM','CMACGM','CMA','CGM','达飞']],
+['MAERSK', ['MAERSK','MSK','SEALAND','马士基']],
+['MSC', ['MSC','MEDITERRANEAN','地中海']],
+['COSCO', ['COSCO','COSCON','中远']],
+['OOCL', ['OOCL','东方海外']],
+['EVERGREEN', ['EVERGREEN','EMC','长荣']],
+['ONE', ['ONE','OCEAN NETWORK']],
+['HMM', ['HMM','现代商船']],
+['YANG MING', ['YANG MING','YANGMING','YML','阳明']],
+['HAPAG-LLOYD', ['HAPAG','HPL','HLAG','赫伯罗特']],
+['ZIM', ['ZIM','以星']],
+['MATSON', ['MATSON','美森']],
+['WAN HAI', ['WAN HAI','WANHAI','WHL','万海']],
+['SITC', ['SITC','海丰']],
+['TS LINES', ['TS LINES','TSL','德翔']],
+['KMTC', ['KMTC']],
+['PAN OCEAN', ['PAN OCEAN','泛洋']],
+['ZHONGGU', ['ZHONGGU','中谷']],
+['NAMSUNG', ['NAMSUNG','南星']],
+['SINOKOR', ['SINOKOR','长锦']],
+['SM LINE', ['SM LINE']],
+['RCL', ['RCL','宏海']]
+];
+function carrierIn(line) {
+  const up = line.toUpperCase();
+  let best = null;
+  CARRIERS.forEach(([name, als]) => als.forEach(a => {
+    let idx = -1;
+    if (/^[A-Z0-9 .\-]+$/.test(a)) {
+      const m = up.match(new RegExp('(^|[^A-Z])(' + rxEsc(a) + ')([^A-Z]|$)'));
+      if (m) idx = m.index + (m[1] ? m[1].length : 0);
+    } else idx = line.indexOf(a);
+    if (idx >= 0 && (!best || a.length > best.len)) best = { name: name, alias: a, len: a.length, i: idx };
+  }));
+  return best;
+}
+function stripCarrier(line, c) {
+  const s = line.slice(c.i, c.i + c.len);
+  return line.slice(0, c.i) + ' ' + line.slice(c.i + c.len);
+}
+</script>
+<script>
+/* ---------- 解析 ---------- */
+function normDate(s) {
+  s = String(s || '').trim();
+  let m = s.match(/^(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})$/);
+  if (m) return m[1] + '-' + p2(m[2]) + '-' + p2(m[3]);
+  m = s.match(/^(\d{1,2})[.\-\/](\d{1,2})$/);
+  if (m) return p2(m[1]) + '.' + p2(m[2]);
+  return s.replace(/\s+/g, ' ');
+}
+const DATE_V = '(\\d{4}[.\\-\\/]\\d{1,2}[.\\-\\/]\\d{1,2}|\\d{1,2}[.\\-\\/]\\d{1,2}|[A-Za-z]{3,9}\\.?\\s*\\d{1,2})';
+
+function classify(line) {
+  const r = {};
+  let s = ' ' + line + ' ';
+  let m;
+
+  m = s.match(/(\d{1,2})\s*(?:FREE\s*DAYS?|DAYS?\s*FREE|天\s*免\s*箱?|天\s*FREE)/i);
+  if (m) { r.fd = m[1]; s = s.replace(m[0], ' '); }
+
+  m = s.match(new RegExp('\\bE\\.?T\\.?D\\.?\\b\\s*[:：]?\\s*' + DATE_V, 'i'));
+  if (m) { r.etdMode = 'ETD'; r.etd = normDate(m[1]); s = s.replace(m[0], ' '); }
+
+  if (r.etd === undefined) {
+    m = s.match(new RegExp('(?:VALID(?:ITY)?|VALID\\s*UNTIL|VALID\\s*TO|有效期至|有效期|有效至)\\s*[:：]?\\s*' + DATE_V, 'i'));
+    if (m) { r.etdMode = 'VALID'; r.etd = normDate(m[1]); s = s.replace(m[0], ' '); }
+  }
+
+  m = s.match(/\b(?:TT|T\/T|TRANSIT(?:\s*TIME)?)\b\s*[:：]?\s*(\d{1,3})\s*(?:DAYS?|D|天)?/i);
+  if (m) { r.tt = m[1]; s = s.replace(m[0], ' '); }
+
+  m = s.match(/(?:\$|USD\s*)?(\d{1,3}(?:\.\d{1,2})?)\s*\/\s*KG\b/i);
+  if (m) { r.air = num(m[1]); s = s.replace(m[0], ' '); }
+
+  if (r.etd === undefined) {
+    m = s.match(/(?:^|\s)(\d{1,2}[.\-\/]\d{1,2})(?=\s|$)/);
+    if (m) { r.etdMode = 'ETD'; r.etd = normDate(m[1]); s = s.replace(m[0], ' '); }
+  }
+
+  /* 带柜型标签的写法：20GP USD 5800 / 40HQ USD 7100 / 20' 5800 */
+  const MONEY = '(\\d[\\d,]{2,9}(?:\\.\\d{1,2})?)';
+  if (r.p20 === undefined) {
+    m = s.match(new RegExp('\\b20\\s*(?:GP|DV|FT)?\\b[^\\d]{0,12}' + MONEY, 'i'));
+    if (m) { r.p20 = num(m[1]); s = s.replace(m[0], ' '); }
+  }
+  if (r.p40 === undefined) {
+    m = s.match(new RegExp('\\b40\\s*(?:HQ|HC|GP|DV|FT)?\\b[^\\d]{0,12}' + MONEY, 'i'));
+    if (m) { r.p40 = num(m[1]); s = s.replace(m[0], ' '); }
+  }
+  if (r.p20 !== undefined && r.p40 === undefined) {
+    m = s.match(/^\s*[\/／]\s*\$?\s*(\d[\d,]{2,9}(?:\.\d{1,2})?)/);
+    if (m) { r.p40 = num(m[1]); s = s.replace(m[0], ' '); }
+  }
+
+  m = s.match(new RegExp('\\$?\\s*' + MONEY + '\\s*[\\/／]\\s*\\$?\\s*' + MONEY));
+  if (m) { r.p20 = num(m[1]); r.p40 = num(m[2]); s = s.replace(m[0], ' '); }
+
+  if (r.p20 === undefined) {
+    m = s.match(new RegExp('(?:\\$|USD\\s?)\\s*' + MONEY, 'i'));
+    if (m) { r.p20 = num(m[1]); s = s.replace(m[0], ' '); }
+  }
+  if (r.p20 === undefined) {
+    m = s.match(/\b(\d{3,6})\s+(\d{3,6})\b/);
+    if (m) { r.p20 = num(m[1]); r.p40 = num(m[2]); s = s.replace(m[0], ' '); }
+  }
+  if (r.p20 === undefined) {
+    m = s.match(/\b(\d{3,6})\b\s*$/);
+    if (m) { r.p20 = num(m[1]); s = s.replace(m[0], ' '); }
+  }
+
+  if (/€|\bEUR\b/i.test(line)) r.curr = 'EUR';
+  if (/¥|￥|\bRMB\b|\bCNY\b|人民币/i.test(line)) r.curr = 'CNY';
+
+  const c = carrierIn(s);
+  if (c) { r.carrier = c.name; s = stripCarrier(s, c); }
+
+  const ph = portsIn(s), keep = [];
+  ph.forEach(h => {
+    const last = keep[keep.length - 1];
+    if (last && CITY_T[last.obj[0]] && CITY_T[last.obj[0]].indexOf(h.obj[0]) >= 0) return;
+    keep.push(h);
+  });
+  if (keep.length >= 2) { r.pol = keep[0].obj[1]; r.pod = keep[1].obj[1]; }
+  else if (keep.length === 1) { r.pol = keep[0].obj[1]; }
+  keep.forEach(h => { s = s.slice(0, h.i) + ' '.repeat(h.len) + s.slice(h.i + h.len); });
+
+  const rest = s.replace(/\b(to|from|via|for|per|rate|rates|price|all\s*in|incl|usd|eur|cny|rmb)\b/gi, ' ')
+                .replace(/[|,;:：+=\-–—·\/$]+/g, ' ')
+                .replace(/\s+/g, ' ').trim();
+  if (rest) r.note = rest;
+  return r;
+}
+
+const CITY_T = { '深圳': ['蛇口', '盐田', '赤湾'], '广州': ['南沙'], '天津': ['天津新港'], '上海': ['洋山'], '宁波': ['北仑'] };
+function laneOf(line) {
+  if (/\d/.test(line)) return null;
+  const hs = portsIn(line);
+  const keep = [];
+  hs.forEach(h => {
+    const last = keep[keep.length - 1];
+    if (last && CITY_T[last.obj[0]] && CITY_T[last.obj[0]].indexOf(h.obj[0]) >= 0) return;
+    keep.push(h);
+  });
+  if (keep.length >= 2) return { pol: keep[0].obj[1], pod: keep[1].obj[1] };
+  return null;
+}
+
+function parseText(text) {
+  const recs = [];
+  let cur = null, lane = { pol: '', pod: '' };
+  const blank = () => ({ id: uid(), carrier: '', pol: lane.pol, pod: lane.pod, curr: 'USD', p20: '', p40: '', air: '', etdMode: 'ETD', etd: '', tt: '', fd: '', note: '', source: '' });
+  const flush = () => {
+    if (cur && (cur.p20 !== '' || cur.p40 !== '' || cur.air !== '' || cur.etd || cur.tt || cur.fd)) recs.push(cur);
+    cur = null;
+  };
+
+  text.split(/\r?\n/).forEach(raw => {
+    const line = raw.split('##')[0].replace(/\s+/g, ' ').trim();
+    if (!line) return;
+    if (/^[-—–=·]{2,}$/.test(line)) return;
+
+    const L = laneOf(line);
+    if (L) { flush(); lane = L; return; }
+
+    const info = classify(line);
+    const hasPrice = info.p20 !== undefined || info.p40 !== undefined || info.air !== undefined;
+    const hasMore = info.etd !== undefined || info.tt !== undefined || info.fd !== undefined;
+
+    if (info.carrier && !hasPrice && !hasMore) {
+      if (!cur || cur.carrier || cur.p20 !== '' || cur.air !== '') flush();
+      cur = cur || blank();
+      cur.carrier = info.carrier;
+      if (info.note) cur.note = info.note;
+      return;
+    }
+
+    if (!cur) cur = blank();
+    if (hasPrice && (cur.p20 !== '' || cur.p40 !== '' || cur.air !== '')) { flush(); cur = blank(); }
+
+    if (info.carrier && !cur.carrier) cur.carrier = info.carrier;
+    if (hasPrice) {
+      if (info.p20 !== undefined) cur.p20 = info.p20;
+      if (info.p40 !== undefined) cur.p40 = info.p40;
+    }
+    ['etdMode', 'etd', 'tt', 'fd', 'curr', 'pol', 'pod', 'air'].forEach(k => {
+      if (info[k] !== undefined && info[k] !== '') cur[k] = info[k];
+    });
+    if (info.note) cur.note = (cur.note ? cur.note + ' ' : '') + info.note;
+  });
+  flush();
+  return recs;
+}
+</script>
+<script>
+/* ---------- 视图 ---------- */
+const VIEWS = ['in', 'lib', 'quote', 'rec'];
+function go(v) {
+  if (VIEWS.indexOf(v) < 0) v = 'in';
+  if (location.hash !== '#' + v) { location.hash = v; return; }
+  VIEWS.forEach(x => $('#v-' + x).classList.toggle('on', x === v));
+  $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
+  if (v === 'lib') drawLib();
+  if (v === 'quote') drawQuote();
+  if (v === 'rec') drawRec();
+}
+window.addEventListener('hashchange', () => go(location.hash.slice(1)));
+
+/* ---------- 弹窗 ---------- */
+function modal(title, body, okText, onOk) {
+  const m = $('#modal');
+  m.innerHTML = '<div class="mbox"><h2>' + esc(title) + '</h2>' + body +
+    '<div class="mfoot"><button class="btn" data-c>Cancel</button>' +
+    '<button class="btn primary" data-k>' + esc(okText || 'Save') + '</button></div></div>';
+  m.classList.remove('hidden');
+  m.querySelector('[data-c]').onclick = () => m.classList.add('hidden');
+  m.querySelector('[data-k]').onclick = () => { if (onOk(m) !== false) m.classList.add('hidden'); };
+  m.onclick = e => { if (e.target === m) m.classList.add('hidden'); };
+  const first = m.querySelector('input,select,textarea'); if (first) first.focus();
+}
+
+/* ---------- 录入 ---------- */
+let PARSED = [];
+const P_COLS = [
+  ['carrier', 'Carrier', 14], ['pol', 'POL', 9], ['pod', 'POD', 10],
+  ['p20', '20GP', 8], ['p40', '40HQ', 8], ['air', 'Air', 7], ['etdMode', 'Type', 7],
+  ['etd', 'Date', 8], ['tt', 'TT', 6], ['fd', 'Free', 6], ['note', 'Note', 13]
+];
+
+function renderPreview() {
+  const t = $('#pTable');
+  let h = '<colgroup>';
+  P_COLS.forEach(c => { h += '<col style="width:' + c[2] + '%">'; });
+  h += '<col style="width:4%"></colgroup><thead><tr>';
+  const NUMK = ['p20', 'p40', 'air', 'tt', 'fd'];
+  P_COLS.forEach(c => { h += '<th' + (NUMK.indexOf(c[0]) >= 0 ? ' class="n"' : '') + '>' + c[1] + '</th>'; });
+  h += '<th></th></tr></thead><tbody>';
+  PARSED.forEach((r, i) => {
+    h += '<tr>';
+    P_COLS.forEach(c => {
+      if (c[0] === 'etdMode') {
+        h += '<td><select class="cell" data-i="' + i + '" data-f="etdMode">' +
+          '<option value="ETD"' + (r.etdMode === 'ETD' ? ' selected' : '') + '>ETD</option>' +
+          '<option value="VALID"' + (r.etdMode === 'VALID' ? ' selected' : '') + '>Valid</option></select></td>';
+      } else {
+        h += '<td><input class="cell' + (c[0] === 'p20' || c[0] === 'p40' || c[0] === 'air' || c[0] === 'tt' || c[0] === 'fd' ? ' mono' : '') +
+          '" data-i="' + i + '" data-f="' + c[0] + '" value="' + esc(r[c[0]]) + '"></td>';
+      }
+    });
+    h += '<td><button class="btn link" data-x="' + i + '">×</button></td></tr>';
+  });
+  h += '</tbody>';
+  t.innerHTML = h;
+  $('#pCount').textContent = PARSED.length + (PARSED.length === 1 ? ' row' : ' rows');
+  $('#preview').classList.toggle('hidden', PARSED.length === 0);
+}
+$('#pTable').addEventListener('input', e => {
+  const el = e.target, i = el.dataset.i;
+  if (i === undefined || !el.dataset.f) return;
+  PARSED[+i][el.dataset.f] = el.value;
+});
+$('#pTable').addEventListener('change', e => {
+  const el = e.target, i = el.dataset.i;
+  if (i === undefined || !el.dataset.f) return;
+  PARSED[+i][el.dataset.f] = el.value;
+});
+$('#pTable').addEventListener('click', e => {
+  const b = e.target.closest('[data-x]');
+  if (!b) return;
+  PARSED.splice(+b.dataset.x, 1);
+  renderPreview();
+});
+/* 回车往下一行同一列，像表格一样改 */
+$('#pTable').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.ctrlKey || e.metaKey) return;
+  if (f === undefined || isNaN(i)) return;
+  e.preventDefault();
+  const nx = $('#pTable').querySelector('[data-i="' + (i + 1) + '"][data-f="' + f + '"]');
+  if (nx) { nx.focus(); if (nx.select) nx.select(); }
+  else $('#btnSaveRows').focus();
+});
+
+function parseNow(silent) {
+  const txt = $('#paste').value;
+  if (!txt.trim()) { PARSED = []; renderPreview(); if (!silent) toast('Paste a rate first'); return; }
+  const bp = $('#bPol').value.trim(), bd = $('#bPod').value.trim(), src = $('#bSrc').value.trim();
+  PARSED = parseText(txt);
+  PARSED.forEach(r => {
+    if (!r.pol && bp) r.pol = bp;
+    if (!r.pod && bd) r.pod = bd;
+    if (bp) r.pol = r.pol || bp;
+    if (bd) r.pod = r.pod || bd;
+    r.source = src;
+  });
+  renderPreview();
+  if (silent) { if (PARSED.length) toast(PARSED.length + ' rows parsed'); }
+  else toast(PARSED.length ? PARSED.length + ' rows — check and save' : 'Nothing parsed — add manually');
+  return PARSED;
+}
+$('#btnParse').onclick = () => parseNow(false);
+/* 粘完就识别，不用点 */
+$('#paste').addEventListener('paste', () => setTimeout(() => parseNow(true), 40));
+$('#paste').addEventListener('change', () => { if ($('#paste').value.trim()) parseNow(true); });
+$('#btnDropRows').onclick = () => { PARSED = []; renderPreview(); };
+
+function rowFields(r) {
+  r = r || {};
+  return '<div class="mgrid">' +
+    '<label class="fld"><span>Carrier</span><input id="m_carrier" value="' + esc(r.carrier) + '" placeholder="CMA"></label>' +
+    '<label class="fld"><span>POL</span><input id="m_pol" value="' + esc(r.pol) + '" placeholder="Shenzhen"></label>' +
+    '<label class="fld"><span>POD</span><input id="m_pod" value="' + esc(r.pod) + '" placeholder="Los Angeles"></label>' +
+    '<label class="fld"><span>20GP</span><input id="m_p20" class="mono" value="' + esc(r.p20) + '" placeholder="5800"></label>' +
+    '<label class="fld"><span>40HQ</span><input id="m_p40" class="mono" value="' + esc(r.p40) + '" placeholder="7100"></label>' +
+    '<label class="fld"><span>Air /KG</span><input id="m_air" class="mono" value="' + esc(r.air) + '" placeholder="9.4"></label>' +
+    '<label class="fld"><span>Date type</span><select id="m_etdMode">' +
+      '<option value="ETD"' + (r.etdMode === 'VALID' ? '' : ' selected') + '>ETD</option>' +
+      '<option value="VALID"' + (r.etdMode === 'VALID' ? ' selected' : '') + '>Valid until</option></select></label>' +
+    '<label class="fld"><span>Date</span><input id="m_etd" class="mono" value="' + esc(r.etd) + '" placeholder="12.13"></label>' +
+    '<label class="fld"><span>Transit</span><input id="m_tt" class="mono" value="' + esc(r.tt) + '" placeholder="43"></label>' +
+    '<label class="fld"><span>Free days</span><input id="m_fd" class="mono" value="' + esc(r.fd) + '" placeholder="21"></label>' +
+    '</div>' +
+    '<label class="fld mt"><span>Note</span><input id="m_note" value="' + esc(r.note) + '" placeholder="incl. THC / direct"></label>';
+}
+function readModal(m) {
+  const g = k => (m.querySelector('#m_' + k) || {}).value || '';
+  return { carrier: g('carrier'), pol: g('pol'), pod: g('pod'), p20: g('p20'), p40: g('p40'), air: g('air'), etdMode: g('etdMode'), etd: g('etd'), tt: g('tt'), fd: g('fd'), note: g('note') };
+}
+$('#btnManual').onclick = () => {
+  modal('Add a rate', rowFields({ pol: $('#bPol').value, pod: $('#bPod').value, etdMode: 'ETD' }), 'Save', m => {
+    const v = readModal(m);
+    if (!v.pol || !v.pod) { toast('POL and POD are required'); return false; }
+    v.id = uid(); v.curr = 'USD'; v.source = $('#bSrc').value.trim(); v.ts = Date.now();
+    S.rates.unshift(v); save(); toast('Saved to rates'); go('lib');
+  });
+};
+$('#btnSaveRows').onclick = () => {
+  const ok = PARSED.filter(r => r.pol && r.pod && (r.p20 !== '' || r.p40 !== '' || r.air !== ''));
+  if (!ok.length) { toast('No complete rows to save'); return; }
+  let add = 0, upd = 0;
+  const ids = [];
+  ok.forEach(r => {
+    /* 同船司同航线视为新报价，覆盖旧价，不堆重复行 */
+    const ex = r.carrier ? S.rates.find(x => x.carrier === r.carrier && x.pol === r.pol && x.pod === r.pod && (x.curr || 'USD') === (r.curr || 'USD')) : null;
+    if (ex) {
+      if (String(ex.p40) !== String(r.p40)) { ex.prev40 = ex.p40; ex.prev20 = ex.p20; }
+      Object.assign(ex, {
+        p20: r.p20, p40: r.p40, air: r.air, etdMode: r.etdMode, etd: r.etd, tt: r.tt, fd: r.fd,
+        note: r.note || ex.note, source: r.source || ex.source, ts: Date.now()
+      });
+      ids.push(ex.id); upd++;
+    } else {
+      const nr = {
+        id: uid(), carrier: r.carrier, pol: r.pol, pod: r.pod, curr: r.curr || 'USD',
+        p20: r.p20, p40: r.p40, air: r.air, etdMode: r.etdMode, etd: r.etd, tt: r.tt, fd: r.fd,
+        note: r.note, source: r.source, ts: Date.now()
+      };
+      S.rates.unshift(nr); ids.push(nr.id); add++;
+    }
+  });
+  save();
+  const miss = PARSED.length - ok.length;
+  PARSED = []; renderPreview(); $('#paste').value = '';
+  QSEL = ids; QINIT = true;
+  toast('Saved ' + (add + upd) + (upd ? ' (' + upd + ' overwritten)' : '') + (miss ? ', ' + miss + ' skipped' : ''));
+  go('quote');
+};
+</script>
+<script>
+/* ---------- 价格表 ---------- */
+function fillSel(sel, vals, ph) {
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">' + ph + '</option>' + vals.map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('');
+  if (vals.indexOf(cur) >= 0) sel.value = cur;
+}
+const uniq = a => Array.from(new Set(a.filter(Boolean)));
+
+/* ---------- 表头点击排序 ---------- */
+const SORTS = { lib: { k: '', d: 1 }, pick: { k: '', d: 1 } };
+const DEFD = { date: -1, saved: -1 };
+function etdNum(r) {
+  const m = /(\d{1,2})[.\/-](\d{1,2})/.exec(r.etd || '');
+  return m ? (+m[1]) * 100 + (+m[2]) : 0;
+}
+const SK = {
+  lane: r => (r.pol || '') + ' ' + (r.pod || ''),
+  carrier: r => (r.carrier || '').toLowerCase(),
+  p20: r => num(r.p20), p40: r => num(r.p40), air: r => num(r.air),
+  date: r => etdNum(r), tt: r => num(r.tt), fd: r => num(r.fd),
+  source: r => (r.source || '').toLowerCase(), saved: r => num(r.ts)
+};
+function cmpBy(k, d) {
+  const f = SK[k] || SK.lane;
+  return (a, b) => {
+    const x = f(a), y = f(b);
+    if (typeof x === 'string' || typeof y === 'string') {
+      const s = String(x).localeCompare(String(y));
+      return s ? s * d : 0;
+    }
+    if (!x && !y) return 0;
+    if (!x) return 1;
+    if (!y) return -1;
+    return (x - y) * d;
+  };
+}
+function sortRows(rows, st) {
+  const base = rows.slice();
+  if (st.k) return base.sort(cmpBy(st.k, st.d));
+  return base.sort((a, b) => (a.pol + a.pod).localeCompare(b.pol + b.pod) || (num(a.p40 || a.p20) || 1e9) - (num(b.p40 || b.p20) || 1e9));
+}
+function thOf(st, k, label, cls) {
+  const on = st.k === k;
+  return '<th class="' + (cls ? cls + ' ' : '') + 'sort' + (on ? ' on' : '') + '" data-sk="' + k + '">' + label +
+    (on ? '<i>' + (st.d > 0 ? '↑' : '↓') + '</i>' : '') + '</th>';
+}
+function bindSort(tbl, st, redraw) {
+  tbl.addEventListener('click', e => {
+    const h = e.target.closest('[data-sk]');
+    if (!h) return;
+    const k = h.dataset.sk;
+    if (st.k === k) st.d = -st.d; else { st.k = k; st.d = DEFD[k] || 1; }
+    redraw();
+  });
+}
+
+function filtered() {
+  const q = $('#fq').value.trim().toLowerCase();
+  const pol = $('#fpol').value, pod = $('#fpod').value, car = $('#fcar').value;
+  return S.rates.filter(r => {
+    if (pol && r.pol !== pol) return false;
+    if (pod && r.pod !== pod) return false;
+    if (car && r.carrier !== car) return false;
+    if (q) {
+      const s = [r.carrier, r.pol, r.pod, r.note, r.source, r.etd].join(' ').toLowerCase();
+      if (s.indexOf(q) < 0) return false;
+    }
+    return true;
+  }).sort((a, b) => (a.pol + a.pod).localeCompare(b.pol + b.pod) || (num(a.p40 || a.p20) || 1e9) - (num(b.p40 || b.p20) || 1e9));
+}
+
+function drawLib() {
+  fillSel($('#fpol'), uniq(S.rates.map(r => r.pol)), 'All POL');
+  fillSel($('#fpod'), uniq(S.rates.map(r => r.pod)), 'All POD');
+  fillSel($('#fcar'), uniq(S.rates.map(r => r.carrier)), 'All carriers');
+  const rows = sortRows(filtered(), SORTS.lib);
+  $('#libN').textContent = rows.length + ' / ' + S.rates.length;
+  const grp = $('#fgrp').checked;
+  const st = SORTS.lib;
+
+  let h = grp
+    ? '<colgroup><col style="width:19%"><col style="width:10%"><col style="width:10%"><col style="width:8%"><col style="width:15%"><col style="width:6%"><col style="width:6%"><col style="width:16%"><col style="width:10%"></colgroup>'
+    : '<colgroup><col style="width:14%"><col style="width:14%"><col style="width:8%"><col style="width:8%"><col style="width:7%"><col style="width:13%"><col style="width:6%"><col style="width:6%"><col style="width:13%"><col style="width:11%"></colgroup>';
+  h += '<thead><tr>';
+  if (!grp) h += thOf(st, 'lane', 'Lane');
+  h += thOf(st, 'carrier', 'Carrier') + thOf(st, 'p20', '20GP', 'n') + thOf(st, 'p40', '40HQ', 'n') + thOf(st, 'air', 'Air', 'n') +
+    thOf(st, 'date', 'Date') + thOf(st, 'tt', 'TT', 'n') + thOf(st, 'fd', 'Free', 'n') + thOf(st, 'source', 'Source') + '<th></th></tr></thead><tbody>';
+
+  if (!rows.length) {
+    h += '<tr><td colspan="10"><div class="empty">No rates yet</div></td></tr>';
+  } else if (grp) {
+    const keys = [];
+    rows.forEach(r => { const k = r.pol + '…' + r.pod; if (keys.indexOf(k) < 0) keys.push(k); });
+    keys.forEach(k => {
+      const g = rows.filter(r => r.pol + '…' + r.pod === k);
+      let best = null;
+      g.forEach(r => { const v = num(r.p40 || r.p20); if (v && (!best || v < best)) best = v; });
+      h += '<tr class="grp"><td colspan="9"><div class="grp-in"><span>' + esc(g[0].pol) + ' → ' + esc(g[0].pod) + '</span>' +
+        '<span><b>' + g.length + '</b>' + (g.length === 1 ? ' carrier' : ' carriers') + (best ? ' · lowest <span class="best mono">$' + fmt(best) + '</span>' : '') + '</span></div></td></tr>';
+      sortRows(g, st).forEach(r => { h += libRow(r, true, best); });
+    });
+  } else {
+    rows.forEach(r => { h += libRow(r, false, null); });
+  }
+  h += '</tbody>';
+  $('#libTable').innerHTML = h;
+}
+function libRow(r, grp, best) {
+  const mine = num(r.p40 || r.p20 || r.air);
+  const isBest = grp && best && mine === best;
+  let d40 = '';
+  if (r.p40 !== '' && r.prev40 !== undefined && r.prev40 !== '' && num(r.prev40) !== num(r.p40)) {
+    const dd = num(r.p40) - num(r.prev40);
+    d40 = '<span class="dl ' + (dd > 0 ? 'up' : 'dn') + '" title="prev $' + fmt(r.prev40) + '">' + (dd > 0 ? '↑' : '↓') + '</span>';
+  }
+  let h = '<tr>';
+  if (!grp) h += '<td>' + esc(r.pol) + ' → ' + esc(r.pod) + '</td>';
+  h += '<td class="car"' + (r.note ? ' title="' + esc(r.note) + '"' : '') + '>' + esc(r.carrier || '—') + '</td>';
+  h += '<td class="n">' + (r.p20 !== '' ? '$' + fmt(r.p20) : '—') + '</td>';
+  h += '<td class="n' + (isBest ? ' best-n' : '') + '">' + (r.p40 !== '' ? '$' + fmt(r.p40) + d40 : '—') + '</td>' + '<td class="n">' + (r.air ? '$' + fmt(r.air) : '—') + '</td>';
+  h += '<td>' + (r.etd ? (r.etdMode === 'VALID' ? 'Valid ' : 'ETD ') + esc(r.etd) : '—') + flagOf(r) + '</td>';
+  h += '<td class="n">' + (r.tt ? r.tt + 'd' : '—') + '</td>';
+  h += '<td class="n">' + (r.fd ? r.fd + 'd' : '—') + '</td>';
+  h += '<td class="sub">' + esc(r.source || '') + (r.ts ? ' · ' + dstr(r.ts) : '') + '</td>';
+  h += '<td><span class="rowacts"><button class="btn link" data-edit="' + r.id + '">Edit</button><button class="btn link" data-del="' + r.id + '">Delete</button></span></td></tr>';
+  return h;
+}
+$('#libTable').addEventListener('click', e => {
+  const ed = e.target.closest('[data-edit]'), dl = e.target.closest('[data-del]');
+  if (ed) {
+    const r = S.rates.find(x => x.id === ed.dataset.edit);
+    if (!r) return;
+    modal('Edit rate', rowFields(r), 'Save', m => {
+      Object.assign(r, readModal(m), { ts: Date.now() });
+      save(); drawLib(); toast('Updated');
+    });
+  }
+  if (dl) {
+    const r = S.rates.find(x => x.id === dl.dataset.del);
+    if (!r) return;
+    modal('Delete rate', '<p class="mtxt">' + esc(r.carrier || '—') + ' · ' + esc(r.pol) + ' → ' + esc(r.pod) +
+      '　$' + fmt(r.p20) + '/' + fmt(r.p40) + '</p>', 'Delete', () => {
+      S.rates = S.rates.filter(x => x.id !== dl.dataset.del);
+      save(); drawLib(); toast('Deleted');
+    });
+  }
+});
+['#fq', '#fpol', '#fpod', '#fcar', '#fgrp'].forEach(s => {
+  $(s).addEventListener('input', drawLib);
+  $(s).addEventListener('change', drawLib);
+});
+$('#fReset').onclick = () => {
+  ['#fq', '#fpol', '#fpod', '#fcar'].forEach(s => { $(s).value = ''; });
+  $('#fgrp').checked = true; SORTS.lib = { k: '', d: 1 }; drawLib();
+};
+bindSort($('#libTable'), SORTS.lib, drawLib);
+</script>
+<script>
+/* ---------- 出报价 ---------- */
+let QSEL = [];
+let QINIT = false;
+function mk(c) {
+  if (c === '' || c === null || c === undefined) return '';
+  const t = $('#qMkType').value, v = num($('#qMkVal').value), step = num($('#qRound').value);
+  let x = t === 'pct' ? num(c) * (1 + v / 100) : num(c) + v;
+  if (step) x = Math.round(x / step) * step;
+  return Math.round(x * 100) / 100;
+}
+function qItems() {
+  return QSEL.map(id => S.rates.find(r => r.id === id)).filter(Boolean)
+    .map(r => ({ r: r, s20: mk(r.p20), s40: mk(r.p40), air: r.air }));
+}
+function blockOf(it) {
+  const L = [it.r.carrier || '—'];
+  const pr = [it.s20, it.s40].filter(x => x !== '').map(x => fmt(x));
+  if (pr.length) L.push(curSym(it.r.curr) + pr.join('/')); if (it.air) L.push((pr.length ? 'Air ' + curSym(it.r.curr) : curSym(it.r.curr)) + fmt(it.air) + '/KG');
+  if (it.r.etd) L.push((it.r.etdMode === 'VALID' ? 'Valid ' : 'ETD ') + it.r.etd);
+  if (it.r.tt) L.push('TT ' + it.r.tt + ' days');
+  if (it.r.fd) L.push(it.r.fd + ' free days');
+  if ($('#qNote').checked && it.r.note) L.push(it.r.note);
+  return L.join('\n');
+}
+function buildText(items) {
+  const lanes = [];
+  items.forEach(it => {
+    const k = it.r.pol + '…' + it.r.pod;
+    let l = lanes.find(x => x.k === k);
+    if (!l) { l = { k: k, pol: it.r.pol, pod: it.r.pod, list: [] }; lanes.push(l); }
+    l.list.push(it);
+  });
+  const showLane = $('#qLane').checked || lanes.length > 1;
+  return lanes.map(l => {
+    l.list.sort((a, b) => (num(a.s40 || a.s20) || 1e9) - (num(b.s40 || b.s20) || 1e9));
+    const body = l.list.map(blockOf).join('\n\n');
+    return showLane ? portEN(l.pol) + ' - ' + portEN(l.pod) + '\n\n' + body : body;
+  }).join('\n\n');
+}
+function drawOut() {
+  const items = qItems();
+  const txt = items.length ? buildText(items) : '';
+  $('#out').innerHTML = txt ? esc(txt) : '<span class="ph">Nothing selected</span>';
+  $('#picked').innerHTML = items.length
+    ? items.map(it => '<span class="tag"><b>' + esc(it.r.carrier || '—') + '</b><span class="tp">' + (it.s20 !== '' || it.s40 !== '' ? '$' + fmt(it.s20) + '/' + fmt(it.s40) : (it.air ? '$' + fmt(it.air) + '/KG' : '—')) + '</span><button data-un="' + it.r.id + '">×</button></span>').join('')
+    : '';
+  drawHint();
+  return txt;
+}
+/* 客户上次报的什么价，附一行，防止自己把自己砍了 */
+function drawHint() {
+  const box = $('#lastq'); if (!box) return;
+  const name = $('#qCust').value.trim();
+  let h = '';
+  if (num($('#qMkVal').value) === 0 && !$('#qRound').value) h += '<b class="warn0">No markup</b>';
+  if (name) {
+    const q = S.quotes.filter(x => x.cust === name && Date.now() - x.ts > 5000).sort((a, b) => b.ts - a.ts)[0];
+    if (q) {
+      const p = q.items[0] ? '$' + fmt(q.items[0].p20) + '/' + fmt(q.items[0].p40) + (q.items.length > 1 ? ' +' : '') : '';
+      h += '<span>Last <span class="mono">' + esc(p) + '</span> · ' + dstr(q.ts) + '</span>' +
+        '<button class="btn link" data-lastq="' + q.id + '">Use</button>';
+    }
+  }
+  box.innerHTML = h;
+}
+/* 第一次进来，把最近录的那条航线自动勾上 */
+function autoPick() {
+  if (!S.rates.length) return;
+  const last = S.rates.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0))[0];
+  const band = S.rates.filter(r => r.pol === last.pol && r.pod === last.pod && !staleOf(r));
+  QSEL = (band.length ? band : [last]).map(r => r.id);
+}
+function drawPick() {
+  fillSel($('#qPol'), uniq(S.rates.map(r => r.pol)), 'All POL');
+  fillSel($('#qPod'), uniq(S.rates.map(r => r.pod)), 'All POD');
+  const q = $('#qSearch').value.trim().toLowerCase();
+  const pol = $('#qPol').value, pod = $('#qPod').value;
+  const rows = sortRows(S.rates.filter(r => {
+    if (pol && r.pol !== pol) return false;
+    if (pod && r.pod !== pod) return false;
+    if (q && [r.carrier, r.pol, r.pod, r.note].join(' ').toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  }), SORTS.pick);
+  const st = SORTS.pick;
+
+  let h = '<colgroup><col style="width:4%"><col style="width:18%"><col style="width:18%"><col style="width:11%"><col style="width:11%"><col style="width:9%"><col style="width:14%"><col style="width:8%"><col style="width:7%"></colgroup>' +
+    '<thead><tr><th></th>' + thOf(st, 'lane', 'Lane') + thOf(st, 'carrier', 'Carrier') + thOf(st, 'p20', '20GP', 'n') +
+    thOf(st, 'p40', '40HQ', 'n') + thOf(st, 'air', 'Air', 'n') + thOf(st, 'date', 'Date') + thOf(st, 'tt', 'TT', 'n') +
+    thOf(st, 'fd', 'Free', 'n') + '</tr></thead><tbody>';
+  if (!rows.length) h += '<tr><td colspan="9"><div class="empty">No rates yet</div></td></tr>';
+  rows.forEach(r => {
+    const on = QSEL.indexOf(r.id) >= 0;
+    h += '<tr><td class="pick"><input type="checkbox" data-pick="' + r.id + '"' + (on ? ' checked' : '') + '></td>' +
+      '<td>' + esc(r.pol) + ' → ' + esc(r.pod) + '</td>' +
+      '<td class="car">' + esc(r.carrier || '—') + '</td>' +
+      '<td class="n">' + (r.p20 !== '' ? '$' + fmt(mk(r.p20)) : '—') + '</td>' +
+      '<td class="n">' + (r.p40 !== '' ? '$' + fmt(mk(r.p40)) : '—') + '</td>' + '<td class="n">' + (r.air ? '$' + fmt(r.air) : '—') + '</td>' +
+      '<td>' + (r.etd ? (r.etdMode === 'VALID' ? 'Valid ' : 'ETD ') + esc(r.etd) : '—') + flagOf(r) + '</td>' +
+      '<td class="n">' + (r.tt ? r.tt + 'd' : '—') + '</td>' +
+      '<td class="n">' + (r.fd ? r.fd + 'd' : '—') + '</td></tr>';
+  });
+  $('#pickTable').innerHTML = h + '</tbody>';
+}
+function drawQuote() {
+  $('#custList').innerHTML = S.customers.map(c => '<option value="' + esc(c.name) + '"></option>').join('');
+  if (!QINIT) { QINIT = true; if (!QSEL.length) autoPick(); }
+  drawPick(); drawOut();
+}
+bindSort($('#pickTable'), SORTS.pick, drawPick);
+$('#pickTable').addEventListener('change', e => {
+  const c = e.target.closest('[data-pick]');
+  if (!c) return;
+  const id = c.dataset.pick;
+  if (c.checked) { if (QSEL.indexOf(id) < 0) QSEL.push(id); }
+  else QSEL = QSEL.filter(x => x !== id);
+  drawOut();
+});
+/* 点整行就选中，不用非要点到小方框 */
+$('#pickTable').addEventListener('click', e => {
+  if (e.target.closest('input[type=checkbox]')) return;
+  const tr = e.target.closest('tbody tr');
+  if (!tr) return;
+  const c = tr.querySelector('[data-pick]');
+  if (!c) return;
+  c.checked = !c.checked;
+  const id = c.dataset.pick;
+  if (c.checked) { if (QSEL.indexOf(id) < 0) QSEL.push(id); }
+  else QSEL = QSEL.filter(x => x !== id);
+  drawOut();
+});
+$('#picked').addEventListener('click', e => {
+  const b = e.target.closest('[data-un]');
+  if (!b) return;
+  QSEL = QSEL.filter(x => x !== b.dataset.un);
+  drawPick(); drawOut();
+});
+['#qSearch', '#qPol', '#qPod'].forEach(s => $(s).addEventListener('input', drawPick));
+['#qMkType', '#qMkVal', '#qRound', '#qLane', '#qNote'].forEach(s => {
+  $(s).addEventListener('input', () => { drawPick(); drawOut(); });
+  $(s).addEventListener('change', () => { drawPick(); drawOut(); });
+});
+$('#qCust').addEventListener('input', () => {
+  const c = S.customers.find(x => x.name === $('#qCust').value.trim());
+  if (c) {
+    $('#qMkType').value = c.mkType; $('#qMkVal').value = c.mkVal;
+  }
+  drawPick(); drawOut();
+});
+$('#lastq').addEventListener('click', e => {
+  const b = e.target.closest('[data-lastq]');
+  if (!b) return;
+  const q = S.quotes.find(x => x.id === b.dataset.lastq);
+  if (!q) return;
+  const ids = q.items.map(i => i.rateId).filter(id => S.rates.some(r => r.id === id));
+  if (!ids.length) { toast('Those rates were deleted'); return; }
+  QSEL = ids; QINIT = true;
+  drawPick(); drawOut(); toast('Loaded last quote');
+});
+$('#qRemember').onclick = () => {
+  const name = $('#qCust').value.trim();
+  if (!name) { toast('Customer name first'); return; }
+  const data = { name: name, mkType: $('#qMkType').value, mkVal: num($('#qMkVal').value) };
+  const ex = S.customers.find(c => c.name === name);
+  if (ex) Object.assign(ex, data); else S.customers.push(Object.assign({ id: uid() }, data));
+  save(); $('#custList').innerHTML = S.customers.map(c => '<option value="' + esc(c.name) + '"></option>').join('');
+  toast('Markup saved for ' + name);
+};
+$('#btnCopy').onclick = () => {
+  const txt = drawOut();
+  if (!txt) { toast('Pick a rate first'); return; }
+  const done = () => toast('Copied');
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(done).catch(fb);
+  else fb();
+  function fb() {
+    const ta = document.createElement('textarea');
+    ta.value = txt; ta.style.position = 'fixed'; ta.style.top = '-999px';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { toast('Copy failed — select manually'); }
+    document.body.removeChild(ta);
+  }
+};
+$('#btnSaveQuote').onclick = () => {
+  const items = qItems();
+  if (!items.length) { toast('Pick a rate first'); return; }
+  S.quotes.unshift({
+    id: uid(), cust: $('#qCust').value.trim(), ts: Date.now(), text: buildText(items),
+    items: items.map(it => ({ rateId: it.r.id, carrier: it.r.carrier, pol: it.r.pol, pod: it.r.pod, p20: it.s20, p40: it.s40, air: it.air }))
+  });
+  save(); toast('Quote saved'); drawRec(); drawHint();
+};
+</script>
+<script>
+/* ---------- 记录 ---------- */
+const rng = a => {
+  const v = a.map(num).filter(x => x > 0);
+  if (!v.length) return '—';
+  const mn = Math.min.apply(null, v), mx = Math.max.apply(null, v);
+  return mn === mx ? '$' + fmt(mn) : '$' + fmt(mn) + '–' + fmt(mx);
+};
+function tstamp(ts) {
+  const d = new Date(ts);
+  return p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+}
+function drawRec() {
+  const cs = S.customers;
+  let h = '<colgroup><col style="width:44%"><col style="width:26%"><col style="width:14%"><col style="width:16%"></colgroup>' +
+    '<thead><tr><th>Customer</th><th>Markup</th><th class="n">Used</th><th></th></tr></thead><tbody>';
+  if (!cs.length) h += '<tr><td colspan="4"><div class="empty">No customers yet</div></td></tr>';
+  cs.forEach(c => {
+    const n = S.quotes.filter(q => q.cust === c.name).length;
+    h += '<tr><td class="car">' + esc(c.name) + '</td>' +
+      '<td class="mono">' + (c.mkType === 'pct' ? '+' + c.mkVal + '%' : '+$' + fmt(c.mkVal) + '/box') + '</td>' +
+      '<td class="n">' + n + '</td>' +
+      '<td><span class="rowacts"><button class="btn link" data-rmc="' + c.id + '">Delete</button></span></td></tr>';
+  });
+  $('#custTable').innerHTML = h + '</tbody>';
+
+  const qs = S.quotes.slice().sort((a, b) => b.ts - a.ts);
+  let k = '<colgroup><col style="width:10%"><col style="width:17%"><col style="width:22%"><col style="width:12%"><col style="width:10%"><col style="width:10%"><col style="width:19%"></colgroup>' +
+    '<thead><tr><th>Date</th><th>Customer</th><th>Lane</th><th>Carrier</th><th class="n">20GP</th><th class="n">40HQ</th><th></th></tr></thead><tbody>';
+  if (!qs.length) k += '<tr><td colspan="7"><div class="empty">No quotes yet</div></td></tr>';
+  qs.forEach(q => {
+    const lanes = uniq(q.items.map(i => i.pol + ' → ' + i.pod)).join(' / ');
+    const cars = q.items.map(i => i.carrier).join(' / ');
+    k += '<tr><td class="mono">' + tstamp(q.ts) + '</td>' +
+      '<td class="car">' + esc(q.cust || '—') + '</td>' +
+      '<td>' + esc(lanes) + '</td>' +
+      '<td class="sub">' + esc(cars) + '</td>' +
+      '<td class="n">' + rng(q.items.map(i => i.p20)) + '</td>' +
+      '<td class="n">' + rng(q.items.map(i => i.p40)) + '</td>' +
+      '<td><span class="rowacts"><button class="btn link" data-view="' + q.id + '">View</button>' +
+      '<button class="btn link" data-re="' + q.id + '">Re-quote</button>' +
+      '<button class="btn link" data-dq="' + q.id + '">Delete</button></span></td></tr>';
+  });
+  $('#recTable').innerHTML = k + '</tbody>';
+}
+$('#custTable').addEventListener('click', e => {
+  const b = e.target.closest('[data-rmc]');
+  if (!b) return;
+  S.customers = S.customers.filter(c => c.id !== b.dataset.rmc);
+  save(); drawRec(); toast('Deleted');
+});
+$('#recTable').addEventListener('click', e => {
+  const v = e.target.closest('[data-view]'), re = e.target.closest('[data-re]'), dq = e.target.closest('[data-dq]');
+  if (v) {
+    const q = S.quotes.find(x => x.id === v.dataset.view);
+    if (!q) return;
+    modal('Quote — ' + (q.cust || ''), '<pre class="out plain">' + esc(q.text) + '</pre>', 'Close', () => {});
+    const btns = $('#modal').querySelectorAll('.mfoot .btn');
+    if (btns[1]) btns[1].onclick = () => $('#modal').classList.add('hidden');
+  }
+  if (re) {
+    const q = S.quotes.find(x => x.id === re.dataset.re);
+    if (!q) return;
+    const ids = q.items.map(i => i.rateId).filter(id => S.rates.some(r => r.id === id));
+    if (!ids.length) { toast('Rates deleted — cannot re-quote'); return; }
+    QSEL = ids; $('#qCust').value = q.cust || '';
+    go('quote'); drawQuote(); drawOut();
+    toast(ids.length < q.items.length ? 'Some rates gone — loaded ' + ids.length : 'Loaded as before');
+  }
+  if (dq) {
+    const q = S.quotes.find(x => x.id === dq.dataset.dq);
+    if (!q) return;
+    modal('Delete quote', '<p class="mtxt">' + esc(q.cust || '—') + ' · ' + tstamp(q.ts) + '</p>', 'Delete', () => {
+      S.quotes = S.quotes.filter(x => x.id !== dq.dataset.dq); save(); drawRec(); toast('Deleted');
+    });
+  }
+});
+
+/* ---------- 键盘 ---------- */
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    const m = $('#modal');
+    if (m && !m.classList.contains('hidden')) { m.classList.add('hidden'); e.preventDefault(); }
+    return;
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    const v = (location.hash || '#in').slice(1);
+    if (v === 'in') { e.preventDefault(); if (PARSED.length) $('#btnSaveRows').click(); else parseNow(false); }
+    else if (v === 'quote') { e.preventDefault(); $('#btnCopy').click(); }
+  }
+});
+
+/* ---------- 备份 / 交换 ---------- */
+function dl(text, name, mime) {
+  const blob = new Blob([text], { type: mime + ';charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
+const csvCell = v => {
+  const s = v === null || v === undefined ? '' : String(v);
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+};
+function isoLocal(ts) {
+  const d = new Date(ts || Date.now());
+  return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+}
+function toCSV() {
+  const head = ['Carrier', 'POL', 'POD', 'Currency', '20GP', '40HQ', 'Air', 'Type', 'Date', 'TT', 'Free', 'Note', 'Source', 'Saved'];
+  const rows = S.rates.slice().sort((a, b) => (a.pol + a.pod).localeCompare(b.pol + b.pod) || (num(a.p40 || a.p20) || 1e9) - (num(b.p40 || b.p20) || 1e9));
+  const out = [head.join(',')];
+  rows.forEach(r => out.push([r.carrier, r.pol, r.pod, r.curr || 'USD', r.p20, r.p40, r.air,
+    r.etdMode || 'ETD', r.etd, r.tt, r.fd, r.note, r.source, isoLocal(r.ts)].map(csvCell).join(',')));
+  return out.join('\r\n');
+}
+$('#btnExport').onclick = e => { e.stopPropagation(); $('#expMenu').classList.toggle('hidden'); };
+document.addEventListener('click', e => { if (!e.target.closest('.expwrap')) $('#expMenu').classList.add('hidden'); });
+$('#expMenu').onclick = e => {
+  const b = e.target.closest('[data-x]');
+  if (!b) return;
+  $('#expMenu').classList.add('hidden');
+  if (b.dataset.x === 'csv') { dl('\ufeff' + toCSV(), 'rate-desk_' + todayISO() + '.csv', 'text/csv'); toast('Exported CSV'); }
+  else { dl(JSON.stringify(S, null, 2), 'rate-desk-backup_' + todayISO() + '.json', 'application/json'); toast('Exported JSON'); }
+};
+$('#btnImport').onclick = () => $('#fileIn').click();
+
+/* CSV 解析（引号 / 逗号 / 换行都能扛） */
+function parseCSV(txt) {
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < txt.length; i++) {
+    const c = txt[i];
+    if (q) {
+      if (c === '"') { if (txt[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (c !== '\r') cell += c;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(x => String(x).trim() !== ''));
+}
+const digits = v => String(v === null || v === undefined ? '' : v).replace(/[^0-9.\-]/g, '');
+function csvToRates(txt) {
+  const rows = parseCSV(txt);
+  if (rows.length < 2) return [];
+  const head = rows[0].map(s => String(s).toLowerCase().replace(/[^a-z0-9]/g, ''));
+  const at = names => { for (let i = 0; i < names.length; i++) { const j = head.indexOf(names[i]); if (j >= 0) return j; } return -1; };
+  const I = {
+    carrier: at(['carrier', 'line', 'shippingline']), pol: at(['pol', 'origin', 'from']), pod: at(['pod', 'destination', 'to']),
+    curr: at(['currency', 'curr', 'ccy']), p20: at(['20gp', '20', '20ft', '20dv', '20dry']),
+    p40: at(['40hq', '40', '40ft', '40hc', '40gp', '40dry']), air: at(['air', 'airkg', 'airfreight', 'kgs']),
+    type: at(['type', 'etdmode']), date: at(['date', 'etd', 'etdvalid', 'valid']),
+    tt: at(['tt', 'transit', 'transittime']), fd: at(['free', 'freedays', 'freedemurrage']),
+    note: at(['note', 'notes', 'remark']), source: at(['source', 'vendor', 'contact']), saved: at(['saved', 'updated', 'timestamp', 'ts'])
+  };
+  if (I.carrier < 0 && I.pol < 0) return [];
+  return rows.slice(1).map(c => {
+    const g = k => (I[k] >= 0 && c[I[k]] !== undefined ? String(c[I[k]]).trim() : '');
+    let mode = /valid|有效期/i.test(g('type')) ? 'VALID' : (/etd/i.test(g('type')) ? 'ETD' : '');
+    let date = g('date');
+    if (/valid/i.test(date)) { mode = 'VALID'; date = date.replace(/valid/i, ''); }
+    else if (/etd/i.test(date)) { mode = 'ETD'; date = date.replace(/etd/i, ''); }
+    date = date.replace(/^(till|to)\s*/i, '').trim();
+    const tsRaw = g('saved');
+    const ts = tsRaw ? Date.parse(tsRaw.replace(' ', 'T')) : 0;
+    return {
+      id: uid(), carrier: g('carrier').toUpperCase(), pol: g('pol'), pod: g('pod'),
+      curr: (g('curr') || 'USD').toUpperCase(), p20: digits(g('p20')), p40: digits(g('p40')), air: digits(g('air')),
+      etdMode: mode || 'ETD', etd: date, tt: digits(g('tt')), fd: digits(g('fd')),
+      note: g('note'), source: g('source'), ts: ts || 0
+    };
+  }).filter(r => (r.carrier || r.pol) && (r.p20 || r.p40 || r.air));
+}
+
+/* 导入 = 追加合并，永远不覆盖已有数据 */
+const rateKey = r => [(r.carrier || '').toUpperCase(), r.pol || '', r.pod || '', r.curr || 'USD'].join('¦');
+function mergeIn(o) {
+  let add = 0, upd = 0, skip = 0;
+  const idx = new Map(), ids = new Set();
+  S.rates.forEach(r => { idx.set(rateKey(r), r); ids.add(r.id); });
+  (Array.isArray(o.rates) ? o.rates : []).forEach(r => {
+    if (!r || typeof r !== 'object') return;
+    const k = rateKey(r), ex = idx.get(k);
+    if (!ex) {
+      const nr = Object.assign({}, r);
+      if (!nr.id || ids.has(nr.id)) nr.id = uid();
+      if (!num(nr.ts)) nr.ts = Date.now();
+      ids.add(nr.id); S.rates.push(nr); idx.set(k, nr); add++;
+    } else if (num(r.ts) > num(ex.ts)) {
+      Object.assign(ex, r, { id: ex.id }); upd++;
+    } else skip++;
+  });
+  let cAdd = 0;
+  const names = new Set(S.customers.map(c => c.name));
+  (Array.isArray(o.customers) ? o.customers : []).forEach(c => {
+    if (!c || !c.name || names.has(c.name)) return;
+    names.add(c.name); S.customers.push(Object.assign({ id: uid() }, c)); cAdd++;
+  });
+  let qAdd = 0;
+  const qids = new Set(S.quotes.map(q => q.id));
+  const qsig = new Set(S.quotes.map(q => (q.cust || '') + '@' + q.ts));
+  (Array.isArray(o.quotes) ? o.quotes : []).forEach(q => {
+    if (!q) return;
+    const sig = (q.cust || '') + '@' + q.ts;
+    if (qids.has(q.id) || qsig.has(sig)) return;
+    qids.add(q.id); qsig.add(sig); S.quotes.push(q); qAdd++;
+  });
+  return { add, upd, skip, cAdd, qAdd };
+}
+$('#fileIn').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const fr = new FileReader();
+  fr.onload = () => {
+    try {
+      const raw = String(fr.result).replace(/^\ufeff/, '');
+      const t = raw.trim();
+      let o;
+      if (t.charAt(0) === '{' || t.charAt(0) === '[') {
+        o = JSON.parse(t);
+        if (Array.isArray(o)) o = { rates: o };
+      } else {
+        o = { rates: csvToRates(t) };
+        if (!o.rates.length) throw new Error('no rows');
+      }
+      if (!Array.isArray(o.rates)) throw new Error('bad shape');
+      const n = mergeIn(o);
+      save(); drawLib(); drawRec();
+      if ((location.hash || '').slice(1) === 'quote') drawQuote();
+      const bits = [];
+      if (n.add) bits.push('+' + n.add);
+      if (n.upd) bits.push(n.upd + ' updated');
+      if (n.qAdd) bits.push('+' + n.qAdd + ' quotes');
+      toast(bits.length ? 'Merged ' + bits.join(' · ') : 'Nothing new · ' + n.skip + ' skipped');
+    } catch (err) { toast('Invalid file'); }
+  };
+  fr.readAsText(f);
+  e.target.value = '';
+};
+
+/* ---------- 启动 ---------- */
+(function init() {
+  try {
+    if (!localStorage.getItem(KEY + '_seed') && !S.rates.length) {
+      save(); localStorage.setItem(KEY + '_seed', '1');
+    }
+  } catch (e) {}
+  go((location.hash || '#in').slice(1));
+})();
+</script>
+</body>
+</html>
