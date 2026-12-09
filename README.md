@@ -49,6 +49,7 @@ In the quote box, type `@` to insert one:
 - `@` lists everything
 - `@o` / `@d` narrows by scope (`@o` catches `Origin` and `OWS`), or matches the label and port
 - `↑` `↓` to choose, `Enter` or `Tab` to insert, `Esc` to dismiss
+- `Ctrl`/`⌘`-click to pick several (or `Shift`+`Enter` on the keyboard), then `Enter` or **Insert n** drops them in together, one per line
 
 The block drops in at the caret, right where you typed `@`, with no extra lines added, and stays editable afterwards.
 

@@ -193,10 +193,16 @@ textarea.out::placeholder{color:var(--ink-3);font-family:var(--sans);font-size:v
 .outwrap{position:relative}
 .ments{position:absolute;left:var(--s5);top:calc(100% + 6px);min-width:268px;max-width:min(520px,82%);max-height:232px;overflow:auto;background:var(--surface);border:1px solid var(--line-2);border-radius:12px;box-shadow:0 18px 44px rgba(0,0,0,.16);padding:5px;z-index:25}
 .ments[hidden]{display:none}
+.ments.up{top:auto;bottom:calc(100% + 6px)}
 .mi{display:flex;align-items:baseline;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:var(--fs-12);color:var(--ink)}
 .mi:hover,.mi.on{background:var(--surface-2)}
 .mi b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mi .mtag{font-size:var(--fs-11);color:var(--ink-3);margin-left:auto;white-space:nowrap}
+.mi.pk{background:rgba(0,113,227,.06)}
+.mi.pk::after{content:"✓";margin-left:6px;color:var(--accent);font-size:var(--fs-11)}
+.mi.pk .mtag{color:var(--accent)}
+.mf{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px;padding:7px 8px;border-top:1px solid var(--line);background:var(--surface);font-size:var(--fs-11);color:var(--ink-3)}
+.mf .btn.link{color:var(--accent);text-decoration:none;font-weight:500}
 .mi.add{color:var(--accent)}
 .lbar{display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s2)}
 .lbar .lsearch{flex:1;height:30px;font-size:var(--fs-12)}
@@ -1339,16 +1345,34 @@ function matchLocals(word) {
     String(l.label || '').toLowerCase().indexOf(q) >= 0 ||
     String(l.port || '').toLowerCase().indexOf(q) >= 0);
 }
-const MENT = { open: false, list: [], idx: 0, tok: null };
+const MENT = { open: false, list: [], idx: 0, tok: null, picked: new Set() };
 function mentionToken() {
   const box = $('#out');
   const before = box.value.slice(0, box.selectionStart);
   const m = before.match(/(?:^|[^\w@])@([A-Za-z]*)$/);
   return m ? { start: before.length - m[1].length - 1, word: m[1] } : null;
 }
-function drawMentSel() { $$('#ments .mi').forEach((el, i) => el.classList.toggle('on', i === MENT.idx)); }
+function drawMentSel() {
+  $$('#ments .mi').forEach((el, i) => {
+    el.classList.toggle('on', i === MENT.idx);
+    const l = MENT.list[i];
+    el.classList.toggle('pk', !!(l && MENT.picked.has(l.id)));
+  });
+  let f = $('#ments .mf');
+  if (!MENT.picked.size) { if (f) f.remove(); return; }
+  if (!f) { f = document.createElement('div'); f.className = 'mf'; $('#ments').appendChild(f); }
+  f.innerHTML = '<span>' + MENT.picked.size + ' picked</span><button class="btn link" data-mins="1">Insert ' + MENT.picked.size + '</button>';
+}
+function togglePick(l) { if (!l) return; if (MENT.picked.has(l.id)) MENT.picked.delete(l.id); else MENT.picked.add(l.id); }
+function commitMent() {
+  const list = MENT.list.filter(l => MENT.picked.has(l.id));
+  if (!list.length) { if (MENT.list[MENT.idx]) insertLocal(MENT.list[MENT.idx]); return; }
+  insertLocals(list);
+}
 function openMent(tok) {
   const list = matchLocals(tok.word);
+  if (!MENT.open) MENT.picked.clear();
+  MENT.picked = new Set([...MENT.picked].filter(id => S.locals.some(l => l.id === id)));
   MENT.tok = tok; MENT.list = list; MENT.idx = 0;
   const box = $('#ments');
   if (list.length) {
@@ -1359,13 +1383,17 @@ function openMent(tok) {
       : '<div class="mi add" data-mnew="1">No local charges yet — add one</div>';
   }
   box.hidden = false; MENT.open = true;
+  drawMentSel();
+  box.classList.remove('up');
+  if (box.getBoundingClientRect().bottom > window.innerHeight - 8) box.classList.add('up');
 }
-function closeMent() { const box = $('#ments'); if (box) box.hidden = true; MENT.open = false; MENT.tok = null; }
-function insertLocal(l) {
-  const tok = MENT.tok; if (!tok) return;
+function closeMent() { const box = $('#ments'); if (box) box.hidden = true; MENT.open = false; MENT.tok = null; MENT.picked.clear(); }
+function insertLocal(l) { insertLocals([l]); }
+function insertLocals(list) {
+  const tok = MENT.tok; if (!tok || !list.length) return;
   const items = qItems();
   const pol = items[0] ? items[0].r.pol : '', pod = items[0] ? items[0].r.pod : '';
-  const body = renderLocal(l, pol, pod);
+  const body = list.map(l => renderLocal(l, pol, pod)).join('\n');
   const box = $('#out'), v = box.value, pos = box.selectionStart;
   const before = v.slice(0, tok.start), after = v.slice(pos);
   box.value = before + body + after;
@@ -1387,12 +1415,25 @@ $('#out').addEventListener('keydown', e => {
     MENT.idx = (MENT.idx + (e.key === 'ArrowDown' ? 1 : MENT.list.length - 1)) % MENT.list.length;
     drawMentSel(); return;
   }
-  if ((e.key === 'Enter' || e.key === 'Tab') && MENT.list.length) { e.preventDefault(); insertLocal(MENT.list[MENT.idx]); }
+  if (e.key === 'Enter' && e.shiftKey && MENT.list.length) {
+    e.preventDefault();
+    togglePick(MENT.list[MENT.idx]); drawMentSel(); return;
+  }
+  if ((e.key === 'Enter' || e.key === 'Tab') && MENT.list.length) {
+    e.preventDefault();
+    if (MENT.picked.size) commitMent(); else insertLocal(MENT.list[MENT.idx]);
+  }
 });
 $('#ments').addEventListener('mousedown', e => e.preventDefault());
 $('#ments').addEventListener('click', e => {
+  if (e.target.closest('[data-mins]')) { commitMent(); return; }
   const b = e.target.closest('[data-mi]');
-  if (b) { insertLocal(MENT.list[+b.dataset.mi]); return; }
+  if (b) {
+    const l = MENT.list[+b.dataset.mi];
+    if (e.metaKey || e.ctrlKey) { togglePick(l); drawMentSel(); return; }
+    MENT.picked.clear();
+    insertLocal(l); return;
+  }
   if (e.target.closest('[data-mnew]')) { closeMent(); openLocals(); }
 });
 $('#out').addEventListener('blur', () => setTimeout(closeMent, 130));
