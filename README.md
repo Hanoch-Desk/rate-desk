@@ -41,16 +41,17 @@ The text box is editable. Type over the generated block, add a line, drop a carr
 
 Origin and destination charges are yours, not the carrier's, so they live in their own little store: **Quote → Local charges**.
 
-Each entry has a label, a scope (`Origin` or `Destination`) and free text in whatever format you send. `{pol}`, `{pod}` and `{date}` are filled in when the block is inserted.
+Each entry has a label, a scope and free text in whatever format you send. Scope is a free-text field with suggestions (`Origin`, `Destination`, `OWS`, `Demurrage`, `Detention`, `Customs`) — type any category you need and it is remembered. `{pol}`, `{pod}` and `{date}` are filled in when the block is inserted.
 
-In the quote box, type `@` to insert one — same as calling a tool:
+In the quote box, type `@` to insert one:
 
 - `@` lists everything
-- `@o` / `@d` narrows to origin or destination
-- `@ningbo` matches on the label
+- `@o` / `@d` narrows by scope (`@o` catches `Origin` and `OWS`), or matches the label and port
 - `↑` `↓` to choose, `Enter` or `Tab` to insert, `Esc` to dismiss
 
-The block drops in at the caret, separated by a blank line, and stays editable afterwards.
+The block drops in at the caret, right where you typed `@`, with no extra lines added, and stays editable afterwards.
+
+Charges grow into a long list, so the manager has a search field and a scrolling compact rows view; new and edited entries open in a form only when needed. **Export** writes every entry to `local-charges_YYYY-MM-DD.csv`; **Import** accepts that CSV or a JSON backup and merges by scope + label instead of overwriting.
 
 ## Views
 

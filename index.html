@@ -195,13 +195,22 @@ textarea.out::placeholder{color:var(--ink-3);font-family:var(--sans);font-size:v
 .mi b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mi .mtag{font-size:var(--fs-11);color:var(--ink-3);margin-left:auto;white-space:nowrap}
 .mi.add{color:var(--accent)}
-.lrow{display:flex;gap:var(--s2);align-items:flex-start;padding:var(--s2) 0;border-bottom:1px solid var(--line)}
+.lbar{display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s2)}
+.lbar .lsearch{flex:1;height:30px;font-size:var(--fs-12)}
+.lbar .r{display:flex;gap:var(--s1)}
+.llist{max-height:46vh;overflow:auto;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:0 calc(var(--s1) * -1)}
+.llist .empty{padding:var(--s5) var(--s2)}
+.lrow{display:flex;gap:var(--s2);align-items:center;padding:7px var(--s1);border-bottom:1px solid var(--line)}
 .lrow:last-child{border-bottom:0}
+.lrow:hover{background:var(--surface-2)}
 .lrow .lmain{flex:1;min-width:0}
-.lrow .lt{font-size:var(--fs-12);font-weight:500}
-.lrow .lb{font-family:var(--mono);font-size:var(--fs-11);color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lrow .lt{display:flex;align-items:center;gap:7px;font-size:var(--fs-12);font-weight:500;line-height:1.5}
+.lrow .lb{font-size:var(--fs-11);color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.5}
+.lchip{font-size:10px;font-weight:400;letter-spacing:.02em;color:var(--ink-2);border:1px solid var(--line-2);border-radius:999px;padding:0 7px;line-height:16px;white-space:nowrap}
 .lrow .la{display:flex;gap:var(--s1);opacity:.55;transition:opacity .1s ease}
 .lrow:hover .la,.lrow:focus-within .la{opacity:1}
+.lform{margin-top:var(--s4);border-top:1px solid var(--line);padding-top:var(--s4)}
+.lform[hidden]{display:none}
 .hint{font-size:var(--fs-11);color:var(--ink-3);margin:0 0 var(--s3)}
 .hint code{font-family:var(--mono);background:var(--surface-2);padding:1px 4px;border-radius:4px;color:var(--ink-2)}
 .picked{display:flex;flex-wrap:wrap;gap:var(--s1);margin:var(--s1) 0 0}
@@ -436,6 +445,13 @@ function toast(msg) {
 const KEY = 'quote_desk_v2';
 let S = { rates: [], customers: [], quotes: [], locals: [] };
 try { const raw = localStorage.getItem(KEY); if (raw) { const o = JSON.parse(raw); S = { rates: o.rates || [], customers: o.customers || [], quotes: o.quotes || [], locals: o.locals || [] }; } } catch (e) {}
+/* 早期版本把 scope 存成小写，统一成显示用的写法 */
+S.locals = (S.locals || []).map(l => {
+  const s = String(l.scope || 'Origin').trim();
+  const low = s.toLowerCase();
+  const cap = low === 'origin' ? 'Origin' : low === 'destination' ? 'Destination' : (s || 'Origin');
+  return Object.assign({}, l, { scope: cap });
+});
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Storage write failed — export a backup'); }
   if (window.__saveHook) window.__saveHook();
@@ -1161,7 +1177,7 @@ function drawQuote() {
   drawPick(); drawOut();
 }
 /* ---------- @本地费用 ---------- */
-const scopeLabel = l => (l.scope === 'destination' ? 'Destination' : 'Origin');
+const scopeLabel = l => String(l.scope || 'Origin');
 const renderLocal = (l, pol, pod) => {
   const d = new Date();
   return String(l.body || '')
@@ -1172,9 +1188,10 @@ const renderLocal = (l, pol, pod) => {
 function matchLocals(word) {
   const q = (word || '').toLowerCase();
   if (!q) return S.locals.slice();
-  if (q === 'o' || q === 'ori') return S.locals.filter(l => l.scope !== 'destination');
-  if (q === 'd' || q === 'des') return S.locals.filter(l => l.scope === 'destination');
-  return S.locals.filter(l => (scopeLabel(l) + ' ' + (l.label || '') + ' ' + (l.port || '')).toLowerCase().indexOf(q) >= 0);
+  return S.locals.filter(l =>
+    String(l.scope || '').toLowerCase().indexOf(q) === 0 ||
+    String(l.label || '').toLowerCase().indexOf(q) >= 0 ||
+    String(l.port || '').toLowerCase().indexOf(q) >= 0);
 }
 const MENT = { open: false, list: [], idx: 0, tok: null };
 function mentionToken() {
@@ -1188,9 +1205,13 @@ function openMent(tok) {
   const list = matchLocals(tok.word);
   MENT.tok = tok; MENT.list = list; MENT.idx = 0;
   const box = $('#ments');
-  box.innerHTML = list.length
-    ? list.map((l, i) => '<div class="mi' + (i === 0 ? ' on' : '') + '" data-mi="' + i + '"><b>' + esc(l.label || 'Local charges') + '</b><span class="mtag">' + scopeLabel(l) + '</span></div>').join('')
-    : '<div class="mi add" data-mnew="1">No local charges yet — add one</div>';
+  if (list.length) {
+    box.innerHTML = list.map((l, i) => '<div class="mi' + (i === 0 ? ' on' : '') + '" data-mi="' + i + '"><b>' + esc(l.label || 'Local charges') + '</b><span class="mtag">' + esc(scopeLabel(l)) + '</span></div>').join('');
+  } else {
+    box.innerHTML = S.locals.length
+      ? '<div class="mi">No match</div>'
+      : '<div class="mi add" data-mnew="1">No local charges yet — add one</div>';
+  }
   box.hidden = false; MENT.open = true;
 }
 function closeMent() { const box = $('#ments'); if (box) box.hidden = true; MENT.open = false; MENT.tok = null; }
@@ -1198,13 +1219,11 @@ function insertLocal(l) {
   const tok = MENT.tok; if (!tok) return;
   const items = qItems();
   const pol = items[0] ? items[0].r.pol : '', pod = items[0] ? items[0].r.pod : '';
-  const body = renderLocal(l, pol, pod).replace(/\s+$/, '');
+  const body = renderLocal(l, pol, pod);
   const box = $('#out'), v = box.value, pos = box.selectionStart;
   const before = v.slice(0, tok.start), after = v.slice(pos);
-  const sep = before && !/\n\n$/.test(before) ? (/\n$/.test(before) ? '\n' : '\n\n') : '';
-  const ins = sep + body + '\n';
-  box.value = before + ins + after;
-  const caret = before.length + ins.length;
+  box.value = before + body + after;
+  const caret = before.length + body.length;
   box.setSelectionRange(caret, caret);
   QDIRTY = true; syncDirty(); fitOut(); closeMent(); box.focus();
 }
@@ -1236,14 +1255,63 @@ $('#out').addEventListener('click', () => closeMent());
 /* ---------- 本地费用标准 ---------- */
 let LEDIT = null;
 function localRowHTML(l) {
-  const one = String(l.body || '').split('\n').filter(x => x.trim()).slice(0, 2).join(' / ');
+  const one = String(l.body || '').split('\n').filter(x => x.trim())[0] || '';
   return '<div class="lrow"><div class="lmain"><div class="lt">' + esc(l.label || 'Local charges') +
-    ' <span class="flag">' + scopeLabel(l) + '</span></div><div class="lb">' + esc(one) + '</div></div>' +
+    '<span class="lchip">' + esc(scopeLabel(l)) + '</span></div><div class="lb">' + esc(one) + '</div></div>' +
     '<span class="la"><button class="btn link" data-ledit="' + l.id + '">Edit</button><button class="btn link" data-ldel="' + l.id + '">Delete</button></span></div>';
 }
-function rerenderLocals() {
+function renderLocalRows(term) {
   const box = $('#llist'); if (!box) return;
-  box.innerHTML = S.locals.length ? S.locals.map(localRowHTML).join('') : '<div class="empty">No local charges yet</div>';
+  const q = String(term || '').toLowerCase();
+  const list = S.locals.filter(l => !q || (scopeLabel(l) + ' ' + (l.label || '') + ' ' + (l.body || '')).toLowerCase().indexOf(q) >= 0);
+  box.innerHTML = list.length
+    ? list.map(localRowHTML).join('')
+    : '<div class="empty">' + (S.locals.length ? 'No match' : 'No local charges yet') + '</div>';
+}
+function localsForm(on) {
+  const f = $('#lform'); if (!f) return;
+  f.hidden = !on;
+  const b = $('#l_add'); if (b) b.textContent = LEDIT ? 'Update' : 'Add';
+}
+function localsCSV() {
+  const rows = S.locals.map(l => [scopeLabel(l), l.label || '', String(l.body || '').replace(/\r/g, '')].map(csvCell).join(','));
+  return '\ufeff' + ['Scope,Label,Text'].concat(rows).join('\r\n');
+}
+function exportLocals() {
+  if (!S.locals.length) { toast('Nothing to export'); return; }
+  dl(localsCSV(), 'local-charges_' + todayISO() + '.csv', 'text/csv');
+  toast('Exported ' + S.locals.length);
+}
+function importLocals(txt) {
+  const t = String(txt).replace(/^\ufeff/, '').trim();
+  let list = [];
+  if (t.charAt(0) === '{' || t.charAt(0) === '[') {
+    const o = JSON.parse(t);
+    list = Array.isArray(o) ? o : (o.locals || []);
+  } else {
+    const rows = parseCSV(t);
+    if (rows.length < 2) throw new Error('empty');
+    const head = rows[0].map(s => String(s).toLowerCase().replace(/[^a-z]/g, ''));
+    const at = names => { for (let i = 0; i < names.length; i++) { const j = head.indexOf(names[i]); if (j >= 0) return j; } return -1; };
+    const iS = at(['scope', 'category', 'type']), iL = at(['label', 'name', 'title']), iT = at(['text', 'body', 'content', 'charges']);
+    if (iT < 0) throw new Error('no text column');
+    list = rows.slice(1).map(r => ({
+      scope: iS >= 0 ? r[iS] : '', label: iL >= 0 ? r[iL] : '',
+      body: String(r[iT] === undefined ? '' : r[iT])
+    })).filter(x => x.body.trim());
+  }
+  let add = 0, upd = 0;
+  list.forEach(l => {
+    if (!l || !l.body) return;
+    const scope = String(l.scope || 'Origin').trim() || 'Origin';
+    const label = String(l.label || '').trim() || 'Local charges';
+    const body = String(l.body).replace(/\s+$/, '');
+    const ex = S.locals.find(x => scopeLabel(x).toLowerCase() === scope.toLowerCase() && String(x.label || '').toLowerCase() === label.toLowerCase());
+    if (ex) { Object.assign(ex, { scope: scope, body: body, ts: Date.now() }); upd++; }
+    else { S.locals.push({ id: uid(), scope: scope, label: label, body: body, ts: Date.now() }); add++; }
+  });
+  save(); renderLocalRows($('#l_search') ? $('#l_search').value : '');
+  toast(add || upd ? 'Imported +' + add + (upd ? ' · ' + upd + ' updated' : '') : 'Nothing new');
 }
 $('#modal').addEventListener('click', e => {
   if (!$('#llist')) return;
@@ -1253,44 +1321,79 @@ $('#modal').addEventListener('click', e => {
     const l = S.locals.find(x => x.id === ed.dataset.ledit); if (!l) return;
     LEDIT = l.id;
     q('#l_label').value = l.label || '';
-    q('#l_scope').value = l.scope === 'destination' ? 'destination' : 'origin';
+    q('#l_scope').value = scopeLabel(l);
     q('#l_body').value = l.body || '';
-    q('#l_add').textContent = 'Update';
+    localsForm(true);
+    q('#lform').scrollIntoView({ block: 'nearest' });
     q('#l_label').focus();
   }
   if (dl) {
     S.locals = S.locals.filter(x => x.id !== dl.dataset.ldel);
-    if (LEDIT === dl.dataset.ldel) { LEDIT = null; q('#l_add').textContent = 'Add'; }
-    save(); rerenderLocals();
+    if (LEDIT === dl.dataset.ldel) { LEDIT = null; q('#l_label').value = ''; q('#l_body').value = ''; localsForm(false); }
+    save(); renderLocalRows(q('#l_search') ? q('#l_search').value : '');
   }
 });
 function openLocals() {
   LEDIT = null;
-  const body = '<p class="hint">Type <code>@</code> in Quote text to insert one. <code>{pol}</code> <code>{pod}</code> <code>{date}</code> get filled in.</p>' +
-    '<div id="llist">' + (S.locals.length ? S.locals.map(localRowHTML).join('') : '<div class="empty">No local charges yet</div>') + '</div>' +
-    '<div class="mgrid mt" style="grid-template-columns:1fr 150px">' +
-      '<label class="fld"><span>Label</span><input id="l_label" placeholder="Shenzhen origin local"></label>' +
-      '<label class="fld"><span>Scope</span><select id="l_scope"><option value="origin">Origin</option><option value="destination">Destination</option></select></label>' +
+  const body =
+    '<p class="hint">Type <code>@</code> in Quote text to insert one · <code>{pol}</code> <code>{pod}</code> <code>{date}</code> are filled in.</p>' +
+    '<div class="lbar"><input id="l_search" class="lsearch" placeholder="Search label, scope, text">' +
+      '<div class="r"><button class="btn quiet sm" id="l_export">Export</button>' +
+      '<button class="btn quiet sm" id="l_import">Import</button>' +
+      '<button class="btn sm" id="l_new">New</button></div></div>' +
+    '<div id="llist" class="llist"></div>' +
+    '<div class="lform" id="lform" hidden>' +
+      '<div class="mgrid" style="grid-template-columns:1fr 168px">' +
+        '<label class="fld"><span>Label</span><input id="l_label" placeholder="Shenzhen origin local"></label>' +
+        '<label class="fld"><span>Scope</span><input id="l_scope" list="l_scopes" placeholder="Origin"><datalist id="l_scopes">' +
+          '<option>Origin</option><option>Destination</option><option>OWS</option><option>Demurrage</option><option>Detention</option><option>Customs</option></datalist></label>' +
+      '</div>' +
+      '<label class="fld mt"><span>Text</span><textarea id="l_body" rows="3" placeholder="LOCAL CHARGES AT ORIGIN&#10;THC CNY 850/20GP · 1250/40HQ&#10;DOC CNY 300/BL"></textarea></label>' +
+      '<div class="mt" style="display:flex;gap:var(--s1)"><button class="btn sm primary" id="l_add">Add</button>' +
+      '<button class="btn quiet sm" id="l_cancel">Cancel</button></div>' +
     '</div>' +
-    '<label class="fld mt"><span>Text</span><textarea id="l_body" rows="4" placeholder="LOCAL CHARGES AT ORIGIN&#10;THC CNY 850/20GP · 1250/40HQ&#10;DOC CNY 300/BL"></textarea></label>' +
-    '<div class="mt"><button class="btn sm" id="l_add">Add</button></div>';
+    '<input type="file" id="localIn" accept=".csv,.json,text/csv,application/json" hidden>';
   modal('Local charges', body, 'Done', () => {});
   const m = $('#modal');
   const cancel = m.querySelector('[data-c]'); if (cancel) cancel.hidden = true;
   const q = s => m.querySelector(s);
+  renderLocalRows('');
+  /* 已有条目用过的 scope 也进候选，新类别自动被记住 */
+  const dls = q('#l_scopes');
+  [...new Set(S.locals.map(l => String(l.scope || '').trim()).filter(Boolean))].forEach(s => {
+    if (![...dls.options].some(o => o.value.toLowerCase() === s.toLowerCase())) dls.insertAdjacentHTML('beforeend', '<option>' + esc(s) + '</option>');
+  });
+  /* 列表为空时直接展开表单，少一次点击 */
+  if (!S.locals.length) { localsForm(true); q('#l_label').focus(); }
+  q('#l_search').oninput = () => renderLocalRows(q('#l_search').value);
+  q('#l_new').onclick = () => {
+    LEDIT = null;
+    q('#l_label').value = ''; q('#l_body').value = ''; q('#l_scope').value = '';
+    localsForm(true); q('#l_label').focus();
+  };
+  q('#l_cancel').onclick = () => { LEDIT = null; localsForm(false); };
+  q('#l_export').onclick = exportLocals;
+  q('#l_import').onclick = () => q('#localIn').click();
+  q('#localIn').onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    const fr = new FileReader();
+    fr.onload = () => { try { importLocals(fr.result); } catch (err) { toast('Invalid file'); } e.target.value = ''; };
+    fr.readAsText(f, 'utf-8');
+  };
   q('#l_add').onclick = () => {
     const label = q('#l_label').value.trim();
-    const scope = q('#l_scope').value;
+    const scope = q('#l_scope').value.trim() || 'Origin';
     const text = q('#l_body').value.replace(/\s+$/, '');
     if (!text) { toast('Write the charge text first'); return; }
     if (LEDIT) {
       const ex = S.locals.find(x => x.id === LEDIT);
       if (ex) Object.assign(ex, { label: label || 'Local charges', scope: scope, body: text, ts: Date.now() });
-      LEDIT = null; q('#l_add').textContent = 'Add';
+      LEDIT = null;
     } else {
-      S.locals.push({ id: uid(), label: label || (scope === 'destination' ? 'Destination local' : 'Origin local'), scope: scope, body: text, ts: Date.now() });
+      S.locals.push({ id: uid(), label: label || 'Local charges', scope: scope, body: text, ts: Date.now() });
     }
-    save(); rerenderLocals(); q('#l_label').value = ''; q('#l_body').value = '';
+    save(); renderLocalRows(q('#l_search').value); localsForm(false);
+    q('#l_label').value = ''; q('#l_body').value = '';
   };
 }
 $('#btnLocal').onclick = openLocals;
@@ -1684,10 +1787,11 @@ function mergeIn(o) {
     qids.add(q.id); qsig.add(sig); S.quotes.push(q); qAdd++;
   });
   let lAdd = 0;
+  const lkey = l => String(l.scope || 'Origin').trim().toLowerCase() + '¦' + String(l.label || '').trim().toLowerCase();
   (Array.isArray(o.locals) ? o.locals : []).forEach(l => {
     if (!l || !l.body) return;
-    const k = (l.scope || 'origin') + '¦' + (l.label || '');
-    const ex = S.locals.find(x => ((x.scope || 'origin') + '¦' + (x.label || '')) === k);
+    const k = lkey(l);
+    const ex = S.locals.find(x => lkey(x) === k);
     if (!ex) { S.locals.push(Object.assign({ id: uid() }, l)); lAdd++; }
     else if (num(l.ts) > num(ex.ts)) Object.assign(ex, l, { id: ex.id });
   });
