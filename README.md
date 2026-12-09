@@ -22,7 +22,7 @@ Rate Desk keeps one record per **carrier × lane × currency**, and lets you pic
 - **Stale rates are visible.** `Expired` when the validity date has passed, `Sailed` when the ETD is behind you.
 - **Markup per customer.** Fixed per box or percentage, remembered per customer name, applied to container prices only (air stays as quoted).
 - **Clean output.** The quote block format below, sorted by 40HQ price, blank line between carriers.
-- **History.** Every saved quote is kept, with a "use last quote" line so you don't undercut yourself on a repeat enquiry.
+- **History.** Every saved quote is kept, with a "use last quote" line so you don't undercut yourself on a repeat enquiry. The list is searchable — customer, lane, carrier, date or any word in the quote text — and only the newest 30 rows are drawn, with _Show 30 more_ for the rest, so a few thousand quotes never turn into one endless page.
 
 ## The quote block
 
