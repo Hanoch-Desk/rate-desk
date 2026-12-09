@@ -140,6 +140,9 @@ td{height:var(--row);padding:0 var(--s2);border-bottom:1px solid var(--line);ver
 tbody tr:last-child td{border-bottom:0}
 tbody tr:hover td{background:var(--surface-2)}
 #pickTable tbody tr{cursor:pointer}
+#libTable tbody tr[data-rrow],#recTable tbody tr[data-qrow]{cursor:pointer}
+tbody tr.on td{background:rgba(0,113,227,.05)}
+tbody tr.on:hover td{background:rgba(0,113,227,.09)}
 th.sort{cursor:pointer;user-select:none;-webkit-user-select:none;white-space:nowrap}
 th.sort:hover{color:var(--ink)}
 th.sort i{font-style:normal;margin-left:3px;color:var(--accent);font-size:11px;vertical-align:1px}
@@ -1099,7 +1102,7 @@ function libRow(r, grp, best) {
     const dd = num(r.p40) - num(r.prev40);
     d40 = '<span class="dl ' + (dd > 0 ? 'up' : 'dn') + '" title="prev $' + fmt(r.prev40) + '">' + (dd > 0 ? '↑' : '↓') + '</span>';
   }
-  let h = '<tr><td class="cb"><input type="checkbox" data-rpick="' + r.id + '"' + (RATE_SEL.has(r.id) ? ' checked' : '') + '></td>';
+  let h = '<tr' + (RATE_SEL.has(r.id) ? ' class="on"' : '') + ' data-rrow="' + r.id + '"><td class="cb"><input type="checkbox" data-rpick="' + r.id + '"' + (RATE_SEL.has(r.id) ? ' checked' : '') + '></td>';
   if (!grp) h += '<td>' + esc(r.pol) + ' → ' + esc(r.pod) + '</td>';
   h += '<td class="car"' + (r.note ? ' title="' + esc(r.note) + '"' : '') + '>' + esc(r.carrier || '—') + '</td>';
   h += '<td class="n">' + (r.p20 !== '' ? '$' + fmt(r.p20) : '—') + '</td>';
@@ -1111,16 +1114,40 @@ function libRow(r, grp, best) {
   h += '<td><span class="rowacts"><button class="btn link" data-edit="' + r.id + '">Edit</button><button class="btn link" data-del="' + r.id + '">Delete</button></span></td></tr>';
   return h;
 }
+function paintRateSel() {
+  $('#libTable').querySelectorAll('[data-rpick]').forEach(cb => {
+    const on = RATE_SEL.has(cb.dataset.rpick);
+    cb.checked = on;
+    const tr = cb.closest('tr'); if (tr) tr.classList.toggle('on', on);
+  });
+  const rows = filtered(), pick = rows.filter(r => RATE_SEL.has(r.id)).length;
+  const hall = $('#rateAll');
+  if (hall) {
+    hall.disabled = !rows.length;
+    hall.checked = pick > 0 && pick === rows.length;
+    hall.indeterminate = pick > 0 && pick < rows.length;
+  }
+  const bar = $('#rateSel');
+  if (bar) { bar.hidden = !RATE_SEL.size; const n = $('#rateSelN'); if (n) n.textContent = RATE_SEL.size; }
+}
 $('#libTable').addEventListener('change', e => {
   if (e.target.id === 'rateAll') {
     const rows = filtered();
     if (e.target.checked) rows.forEach(r => RATE_SEL.add(r.id)); else rows.forEach(r => RATE_SEL.delete(r.id));
-    drawLib(); return;
+    paintRateSel(); return;
   }
   const p = e.target.closest('[data-rpick]');
   if (!p) return;
   if (e.target.checked) RATE_SEL.add(p.dataset.rpick); else RATE_SEL.delete(p.dataset.rpick);
-  drawLib();
+  paintRateSel();
+});
+$('#libTable').addEventListener('click', e => {
+  if (e.target.closest('button, a, input, label, select')) return;
+  const tr = e.target.closest('tr[data-rrow]'); if (!tr) return;
+  if (String(window.getSelection())) return;
+  const id = tr.dataset.rrow;
+  if (RATE_SEL.has(id)) RATE_SEL.delete(id); else RATE_SEL.add(id);
+  paintRateSel();
 });
 function askDeleteRates(ids) {
   if (!ids.length) return;
@@ -1695,7 +1722,7 @@ function drawRec() {
   show.forEach(q => {
     const lanes = uniq(q.items.map(i => i.pol + ' → ' + i.pod)).join(' / ');
     const cars = q.items.map(i => i.carrier).join(' / ');
-    k += '<tr><td class="cb"><input type="checkbox" data-pick="' + q.id + '"' + (RECSEL.has(q.id) ? ' checked' : '') + '></td>' +
+    k += '<tr' + (RECSEL.has(q.id) ? ' class="on"' : '') + ' data-qrow="' + q.id + '"><td class="cb"><input type="checkbox" data-pick="' + q.id + '"' + (RECSEL.has(q.id) ? ' checked' : '') + '></td>' +
       '<td class="mono">' + tstamp(q.ts) + '</td>' +
       '<td class="car">' + esc(q.cust || '—') + '</td>' +
       '<td>' + esc(lanes) + '</td>' +
@@ -1753,17 +1780,43 @@ function askDeleteQuotes(ids, all) {
     });
   const k = $('#modal [data-k]'); if (k) k.classList.add('danger');
 }
+function paintRecSel() {
+  $('#recTable').querySelectorAll('[data-pick]').forEach(cb => {
+    const on = RECSEL.has(cb.dataset.pick);
+    cb.checked = on;
+    const tr = cb.closest('tr'); if (tr) tr.classList.toggle('on', on);
+  });
+  const term = RECQ.trim().toLowerCase();
+  const list = term ? S.quotes.filter(q => recHay(q).indexOf(term) >= 0) : S.quotes.slice();
+  const pick = list.filter(q => RECSEL.has(q.id)).length;
+  const hall = $('#recAll');
+  if (hall) {
+    hall.disabled = !list.length;
+    hall.checked = pick > 0 && pick === list.length;
+    hall.indeterminate = pick > 0 && pick < list.length;
+  }
+  const bar = $('#recSel');
+  if (bar) { bar.hidden = !RECSEL.size; const n = $('#recSelN'); if (n) n.textContent = RECSEL.size; }
+}
 $('#recTable').addEventListener('change', e => {
   if (e.target.id === 'recAll') {
     const term = RECQ.trim().toLowerCase();
     const list = term ? S.quotes.filter(q => recHay(q).indexOf(term) >= 0) : S.quotes.slice();
     if (e.target.checked) list.forEach(q => RECSEL.add(q.id)); else list.forEach(q => RECSEL.delete(q.id));
-    drawRec(); return;
+    paintRecSel(); return;
   }
   const p = e.target.closest('[data-pick]');
   if (!p) return;
   if (e.target.checked) RECSEL.add(p.dataset.pick); else RECSEL.delete(p.dataset.pick);
-  drawRec();
+  paintRecSel();
+});
+$('#recTable').addEventListener('click', e => {
+  if (e.target.closest('button, a, input, label, select')) return;
+  const tr = e.target.closest('tr[data-qrow]'); if (!tr) return;
+  if (String(window.getSelection())) return;
+  const id = tr.dataset.qrow;
+  if (RECSEL.has(id)) RECSEL.delete(id); else RECSEL.add(id);
+  paintRecSel();
 });
 $('#recSelDel').onclick = () => askDeleteQuotes([...RECSEL]);
 $('#recSelClear').onclick = () => { RECSEL.clear(); drawRec(); };
