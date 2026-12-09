@@ -51,7 +51,7 @@ In the quote box, type `@` to insert one:
 
 The block drops in at the caret, right where you typed `@`, with no extra lines added, and stays editable afterwards.
 
-Charges grow into a long list, so the manager has a search field and a scrolling compact rows view; new and edited entries open in a form only when needed. **Export** writes every entry to `local-charges_YYYY-MM-DD.csv`; **Import** accepts that CSV or a JSON backup and merges by scope + label instead of overwriting.
+Charges grow into a long list, so the manager has a search field and a scrolling compact rows view; new and edited entries open in a form only when needed. **Export** writes a plain-text file, the easiest thing to keep by hand: `[Scope] Label` on the first line, the charge text as-is below it, one blank line between entries. A table version (CSV) sits behind the same button for spreadsheet work. **Import** reads that text file, the CSV, or a JSON backup, and merges by scope + label instead of overwriting.
 
 ## Views
 

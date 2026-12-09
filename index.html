@@ -198,6 +198,8 @@ textarea.out::placeholder{color:var(--ink-3);font-family:var(--sans);font-size:v
 .lbar{display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s2)}
 .lbar .lsearch{flex:1;height:30px;font-size:var(--fs-12)}
 .lbar .r{display:flex;gap:var(--s1)}
+.xwrap{position:relative;display:inline-block}
+.xwrap .expmenu{top:calc(100% + 6px);min-width:132px}
 .llist{max-height:46vh;overflow:auto;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:0 calc(var(--s1) * -1)}
 .llist .empty{padding:var(--s5) var(--s2)}
 .lrow{display:flex;gap:var(--s2);align-items:center;padding:7px var(--s1);border-bottom:1px solid var(--line)}
@@ -1277,9 +1279,42 @@ function localsCSV() {
   const rows = S.locals.map(l => [scopeLabel(l), l.label || '', String(l.body || '').replace(/\r/g, '')].map(csvCell).join(','));
   return '\ufeff' + ['Scope,Label,Text'].concat(rows).join('\r\n');
 }
-function exportLocals() {
+/* 分段纯文本：手改最省事，解析只需一条正则 */
+function localsTXT() {
+  const head = '# Local charges · [Scope] Label on the first line, blank line between entries\n\n';
+  return '\ufeff' + head + S.locals.map(l =>
+    '[' + scopeLabel(l) + '] ' + (l.label || 'Local charges') + '\n' + String(l.body || '').replace(/\r/g, '')
+  ).join('\n\n') + '\n';
+}
+function parseLocalsTXT(txt) {
+  const lines = String(txt).replace(/^\ufeff/, '').split(/\r?\n/);
+  const list = [];
+  let cur = null;
+  const flush = () => {
+    if (!cur) return;
+    const body = cur.body.join('\n').replace(/\s+$/, '');
+    if (body.trim()) list.push({ scope: cur.scope, label: cur.label, body: body });
+    cur = null;
+  };
+  lines.forEach(line => {
+    if (/^\s*#/.test(line)) return;
+    if (!line.trim() || /^\s*-{3,}\s*$/.test(line)) { flush(); return; }
+    const m = line.match(/^\[([^\]]+)\]\s*(.*)$/);
+    if (m && (!cur || !cur.body.length)) {
+      if (cur && !cur.body.length) cur = null;
+      cur = { scope: m[1].trim(), label: (m[2] || '').trim(), body: [] };
+      return;
+    }
+    if (!cur) cur = { scope: 'Origin', label: '', body: [] };
+    cur.body.push(line);
+  });
+  flush();
+  return list;
+}
+function exportLocals(fmt) {
   if (!S.locals.length) { toast('Nothing to export'); return; }
-  dl(localsCSV(), 'local-charges_' + todayISO() + '.csv', 'text/csv');
+  if (fmt === 'csv') dl(localsCSV(), 'local-charges_' + todayISO() + '.csv', 'text/csv');
+  else dl(localsTXT(), 'local-charges_' + todayISO() + '.txt', 'text/plain;charset=utf-8');
   toast('Exported ' + S.locals.length);
 }
 function importLocals(txt) {
@@ -1289,16 +1324,23 @@ function importLocals(txt) {
     const o = JSON.parse(t);
     list = Array.isArray(o) ? o : (o.locals || []);
   } else {
-    const rows = parseCSV(t);
-    if (rows.length < 2) throw new Error('empty');
-    const head = rows[0].map(s => String(s).toLowerCase().replace(/[^a-z]/g, ''));
-    const at = names => { for (let i = 0; i < names.length; i++) { const j = head.indexOf(names[i]); if (j >= 0) return j; } return -1; };
-    const iS = at(['scope', 'category', 'type']), iL = at(['label', 'name', 'title']), iT = at(['text', 'body', 'content', 'charges']);
-    if (iT < 0) throw new Error('no text column');
-    list = rows.slice(1).map(r => ({
-      scope: iS >= 0 ? r[iS] : '', label: iL >= 0 ? r[iL] : '',
-      body: String(r[iT] === undefined ? '' : r[iT])
-    })).filter(x => x.body.trim());
+    const firstLine = t.split(/\r?\n/)[0].toLowerCase();
+    const head = firstLine.split(',');
+    const looksCSV = head.length > 1 && head.some(c => /^(text|body|content|charges)$/.test(c.trim().replace(/[^a-z]/g, '')));
+    if (!looksCSV) {
+      list = parseLocalsTXT(t);
+    } else {
+      const rows = parseCSV(t);
+      if (rows.length < 2) throw new Error('empty');
+      const head = rows[0].map(s => String(s).toLowerCase().replace(/[^a-z]/g, ''));
+      const at = names => { for (let i = 0; i < names.length; i++) { const j = head.indexOf(names[i]); if (j >= 0) return j; } return -1; };
+      const iS = at(['scope', 'category', 'type']), iL = at(['label', 'name', 'title']), iT = at(['text', 'body', 'content', 'charges']);
+      if (iT < 0) throw new Error('no text column');
+      list = rows.slice(1).map(r => ({
+        scope: iS >= 0 ? r[iS] : '', label: iL >= 0 ? r[iL] : '',
+        body: String(r[iT] === undefined ? '' : r[iT])
+      })).filter(x => x.body.trim());
+    }
   }
   let add = 0, upd = 0;
   list.forEach(l => {
@@ -1314,6 +1356,8 @@ function importLocals(txt) {
   toast(add || upd ? 'Imported +' + add + (upd ? ' · ' + upd + ' updated' : '') : 'Nothing new');
 }
 $('#modal').addEventListener('click', e => {
+  const em = document.getElementById('l_exp');
+  if (em && !em.classList.contains('hidden') && !e.target.closest('#l_exp') && !e.target.closest('#l_export')) em.classList.add('hidden');
   if (!$('#llist')) return;
   const m = $('#modal'), q = s => m.querySelector(s);
   const ed = e.target.closest('[data-ledit]'), dl = e.target.closest('[data-ldel]');
@@ -1338,7 +1382,8 @@ function openLocals() {
   const body =
     '<p class="hint">Type <code>@</code> in Quote text to insert one · <code>{pol}</code> <code>{pod}</code> <code>{date}</code> are filled in.</p>' +
     '<div class="lbar"><input id="l_search" class="lsearch" placeholder="Search label, scope, text">' +
-      '<div class="r"><button class="btn quiet sm" id="l_export">Export</button>' +
+      '<div class="r"><span class="xwrap"><button class="btn quiet sm" id="l_export">Export</button>' +
+      '<div class="expmenu hidden" id="l_exp"><button data-lx="txt">Text (.txt)</button><button data-lx="csv">Table (.csv)</button></div></span>' +
       '<button class="btn quiet sm" id="l_import">Import</button>' +
       '<button class="btn sm" id="l_new">New</button></div></div>' +
     '<div id="llist" class="llist"></div>' +
@@ -1372,7 +1417,15 @@ function openLocals() {
     localsForm(true); q('#l_label').focus();
   };
   q('#l_cancel').onclick = () => { LEDIT = null; localsForm(false); };
-  q('#l_export').onclick = exportLocals;
+  q('#l_export').onclick = e => {
+    e.stopPropagation();
+    q('#l_exp').classList.toggle('hidden');
+  };
+  q('#l_exp').onclick = e => {
+    const b = e.target.closest('[data-lx]'); if (!b) return;
+    q('#l_exp').classList.add('hidden');
+    exportLocals(b.dataset.lx);
+  };
   q('#l_import').onclick = () => q('#localIn').click();
   q('#localIn').onchange = e => {
     const f = e.target.files[0]; if (!f) return;
