@@ -18,7 +18,7 @@ Rate Desk keeps one record per **carrier × lane × currency**, and lets you pic
 
 - **Paste to parse.** Drop any carrier message into the box. Carriers, ports, 20GP/40HQ, air rate (`$9.4/KG`), ETD or validity, transit time and free days are all picked out. No "Parse" click needed — parsing fires on paste.
 - **Tag a row as a local charge.** The parsed table has a `Scope` column. Type `Origin`, `OWS`, whatever it is, and that row is written into Local charges as `carrier: "USD 550/1100"`; change the price or clear the tag and the entry follows.
-- **One row per lane.** Re-entering the same carrier + lane + currency updates that row instead of duplicating it, and keeps the previous 40HQ price so you get a `↓` / `↑` marker. Tick boxes for batch delete, header box for everything currently filtered.
+- **One row per lane.** Re-entering the same carrier + lane + currency updates that row instead of duplicating it, and keeps the previous 40HQ price so you get a `↓` / `↑` marker. Only the fields you actually wrote are updated: re-paste a line with nothing but a 40HQ price and the stored 20GP, transit, free days and validity stay where they were. Tick boxes for batch delete, header box for everything currently filtered. Sortable headers are reachable with `Tab`, toggled with `Enter` or `Space`, and announce their state.
 - **Stale rates are visible.** A red `Expired` chip when the validity date has passed, a grey `Sailed` chip when the ETD is behind you. _Select expired_ in the toolbar ticks every stale row in the current filter in one click, and the ticked rows go in a single confirmed delete.
 - **Markup per customer.** Fixed per box or percentage, remembered per customer name, applied to container prices only (air stays as quoted).
 - **Clean output.** The quote block format below, sorted by 40HQ price, blank line between carriers.
@@ -71,10 +71,11 @@ Charges grow into a long list, so the manager has a search field and a scrolling
 ## Details worth knowing
 
 - **Saving is automatic.** Every change — a pasted rate, a markup edit, a saved quote — is written to `localStorage` immediately, with no save button and no save status in the way.
+- **Storage ceiling is visible.** Browsers cap `localStorage` around 5 MiB (roughly 20,000 rates). Past 80% a thin bar appears under the header with a one-click **Export JSON**; if a write actually fails, the bar turns into a warning and the page refuses to close silently without a backup first.
 - **Auto-save to a file.** Export → *Auto-save to file…* picks a JSON file once. From then on every change is written to that file on disk (debounced, ~1s), so your rate book exists outside the browser. Chrome and Edge only; the browser re-asks for permission once per session.
-- **Sorting.** Click any column header. Numeric columns sort by value, empty cells always sink to the bottom, dates default to newest first.
-- **Export.** CSV for Excel (one row per rate, UTF-8 BOM so Excel opens it cleanly) or JSON for a full backup including customers and quote history.
-- **Import.** Accepts `.json` and `.csv`, and **merges — it never overwrites the file in the app**. Rates dedupe on carrier + lane + currency, newer timestamps win, older ones are skipped. Importing the same file twice adds nothing.
+- **Sorting.** Click any column header. Numeric columns sort by value, empty cells always sink to the bottom, dates default to newest first. Sortable headers also take keyboard focus — `Tab` to reach one, `Enter` or `Space` to flip it.
+- **Export.** CSV for Excel (one row per rate, UTF-8 BOM so Excel opens it cleanly) or JSON for a full backup including customers and quote history. Cells starting with `= + - @` get a leading apostrophe so a pasted note can never turn into an Excel formula.
+- **Import.** Accepts `.json` and `.csv`, and **merges — it never overwrites the file in the app**. Rates dedupe on carrier + lane + currency, newer timestamps win, older ones are skipped; fields the imported row leaves empty keep the value already stored. Importing the same file twice adds nothing.
 - **Keyboard.** `Ctrl/Cmd + Enter` saves on Entry and copies on Quote. `Esc` closes the dialog. `Enter` on the paste preview jumps to the same column of the next row.
 
 ## Data

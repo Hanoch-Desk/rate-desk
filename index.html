@@ -126,6 +126,14 @@ input[type=checkbox]{height:16px;width:16px;padding:0;accent-color:var(--accent)
 .btn.link{border:0;background:none;color:var(--ink-2);padding:0 var(--s1);height:auto;font-size:var(--fs-12);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line-2)}
 .btn.link:hover{color:var(--accent);background:none}
 
+/* ---------- 配额告警 ---------- */
+.qbar{padding:0 var(--s3);border-bottom:1px solid #f2ddbf;background:#fff8ef;color:#8a5a12;font-size:var(--fs-12)}
+.qbar[hidden]{display:none}
+.qbar .qbwrap{max-width:1028px;margin:0 auto;display:flex;align-items:center;gap:12px;height:38px}
+.qbar .qbwrap span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qbar .btn{background:#fff;border-color:#ead4b4;color:#7a4e0c;height:24px;padding:0 10px}
+.qbar .btn:hover{background:#fff4e5}
+
 /* ---------- 表 ---------- */
 .tbl{overflow:auto}
 .tbl.tall{max-height:360px}
@@ -144,6 +152,7 @@ tbody tr:hover td{background:var(--surface-2)}
 tbody tr.on td{background:rgba(0,113,227,.05)}
 tbody tr.on:hover td{background:rgba(0,113,227,.09)}
 th.sort{cursor:pointer;user-select:none;-webkit-user-select:none;white-space:nowrap}
+th.sort:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:4px}
 th.sort:hover{color:var(--ink)}
 th.sort i{font-style:normal;margin-left:3px;color:var(--accent);font-size:11px;vertical-align:1px}
 th.sort.on{color:var(--ink)}
@@ -319,6 +328,7 @@ td input.cell:focus,td select.cell:focus{border-color:var(--accent);background:v
     </div>
   </div>
 </header>
+<div class="qbar" id="qbar" hidden><div class="qbwrap"><span id="qbarTxt"></span><button class="btn" id="qbarExp">Export JSON</button></div></div>
 
 <main>
 
@@ -480,8 +490,16 @@ function toast(msg) {
 
 /* ---------- 数据 ---------- */
 const KEY = 'quote_desk_v2';
+const QUOTA = 5242880;
+const arr = v => Array.isArray(v) ? v : [];
 let S = { rates: [], customers: [], quotes: [], locals: [] };
-try { const raw = localStorage.getItem(KEY); if (raw) { const o = JSON.parse(raw); S = { rates: o.rates || [], customers: o.customers || [], quotes: o.quotes || [], locals: o.locals || [] }; } } catch (e) {}
+try {
+  const raw = localStorage.getItem(KEY);
+  if (raw) {
+    const o = JSON.parse(raw) || {};
+    S = { rates: arr(o.rates), customers: arr(o.customers), quotes: arr(o.quotes), locals: arr(o.locals) };
+  }
+} catch (e) {}
 /* 早期版本把 scope 存成小写，统一成显示用的写法 */
 S.locals = (S.locals || []).map(l => {
   const s = String(l.scope || 'Origin').trim();
@@ -489,10 +507,32 @@ S.locals = (S.locals || []).map(l => {
   const cap = low === 'origin' ? 'Origin' : low === 'destination' ? 'Destination' : (s || 'Origin');
   return Object.assign({}, l, { scope: cap });
 });
+let SAVE_FAIL = false;
+function qbar(txt) {
+  const b = $('#qbar'); if (!b) return;
+  b.hidden = !txt;
+  if (txt) $('#qbarTxt').textContent = txt;
+}
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Storage write failed — export a backup'); }
+  let json = '';
+  try {
+    json = JSON.stringify(S);
+    localStorage.setItem(KEY, json);
+    SAVE_FAIL = false;
+    const pct = json.length / QUOTA;
+    qbar(pct > 0.8 ? 'Storage ' + Math.round(pct * 100) + '% full — export a backup before adding more' : '');
+  } catch (e) {
+    SAVE_FAIL = true;
+    qbar('Storage full — new changes are not saved. Export a backup now.');
+    toast('Storage write failed — export a backup');
+  }
   if (window.__saveHook) window.__saveHook();
 }
+$('#qbarExp').onclick = () => { dl(JSON.stringify(S, null, 2), 'rate-desk-backup_' + todayISO() + '.json', 'application/json'); toast('Exported JSON'); };
+window.addEventListener('beforeunload', e => {
+  if (!SAVE_FAIL) return;
+  e.preventDefault(); e.returnValue = '';
+});
 
 /* ---------- 港口 ---------- */
 const PORTS = [
@@ -616,7 +656,7 @@ function normDate(s) {
   if (m) return p2(m[1]) + '.' + p2(m[2]);
   return s.replace(/\s+/g, ' ');
 }
-const DATE_V = '(\\d{4}[.\\-\\/]\\d{1,2}[.\\-\\/]\\d{1,2}|\\d{1,2}[.\\-\\/]\\d{1,2}|[A-Za-z]{3,9}\\.?\\s*\\d{1,2})';
+const DATE_V = '(\\d{4}[.\\-\\/]\\d{1,2}[.\\-\\/]\\d{1,2}|\\d{1,2}[.\\-\\/]\\d{1,2}|(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|SEPT|OCT|NOV|DEC)\\.?\\s*\\d{1,2})';
 
 function classify(line) {
   const r = {};
@@ -630,7 +670,7 @@ function classify(line) {
   if (m) { r.etdMode = 'ETD'; r.etd = normDate(m[1]); s = s.replace(m[0], ' '); }
 
   if (r.etd === undefined) {
-    m = s.match(new RegExp('(?:VALID(?:ITY)?|VALID\\s*UNTIL|VALID\\s*TO|有效期至|有效期|有效至)\\s*[:：]?\\s*' + DATE_V, 'i'));
+    m = s.match(new RegExp('(?:VALID\\s*UNTIL|VALID\\s*TO|VALIDITY|VALID|有效期至|有效期|有效至)\\s*[:：]?\\s*' + DATE_V, 'i'));
     if (m) { r.etdMode = 'VALID'; r.etd = normDate(m[1]); s = s.replace(m[0], ' '); }
   }
 
@@ -775,17 +815,44 @@ function go(v) {
 window.addEventListener('hashchange', () => go(location.hash.slice(1)));
 
 /* ---------- 弹窗 ---------- */
+let MODAL_RET = null;
+function modalFocusables() {
+  const m = $('#modal');
+  if (!m) return [];
+  return Array.from(m.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'))
+    .filter(el => el.offsetParent !== null);
+}
+function hideModal() {
+  const m = $('#modal');
+  if (!m || m.classList.contains('hidden')) return;
+  m.classList.add('hidden');
+  const r = MODAL_RET; MODAL_RET = null;
+  if (r && document.contains(r) && typeof r.focus === 'function') { try { r.focus(); } catch (e) {} }
+}
 function modal(title, body, okText, onOk) {
   const m = $('#modal');
-  m.innerHTML = '<div class="mbox"><h2>' + esc(title) + '</h2>' + body +
+  if (m.classList.contains('hidden')) MODAL_RET = document.activeElement;
+  m.innerHTML = '<div class="mbox" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><h2>' + esc(title) + '</h2>' + body +
     '<div class="mfoot"><button class="btn" data-c>Cancel</button>' +
     '<button class="btn primary" data-k>' + esc(okText || 'Save') + '</button></div></div>';
   m.classList.remove('hidden');
-  m.querySelector('[data-c]').onclick = () => m.classList.add('hidden');
-  m.querySelector('[data-k]').onclick = () => { if (onOk(m) !== false) m.classList.add('hidden'); };
-  m.onclick = e => { if (e.target === m) m.classList.add('hidden'); };
-  const first = m.querySelector('input,select,textarea'); if (first) first.focus();
+  m.querySelector('[data-c]').onclick = () => hideModal();
+  m.querySelector('[data-k]').onclick = () => { if (onOk(m) !== false) hideModal(); };
+  m.onclick = e => { if (e.target === m) hideModal(); };
+  const first = m.querySelector('input,select,textarea') || m.querySelector('[data-k]');
+  if (first) first.focus();
 }
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Tab') return;
+  const m = $('#modal');
+  if (!m || m.classList.contains('hidden')) return;
+  const f = modalFocusables();
+  if (!f.length) return;
+  const first = f[0], last = f[f.length - 1];
+  if (!m.contains(document.activeElement)) { e.preventDefault(); first.focus(); return; }
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
 
 /* ---------- 录入 ---------- */
 let PARSED = [];
@@ -886,7 +953,10 @@ $('#pTable').addEventListener('click', e => {
 /* 回车往下一行同一列，像表格一样改 */
 $('#pTable').addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.ctrlKey || e.metaKey) return;
-  if (f === undefined || isNaN(i)) return;
+  const cell = e.target.closest('[data-i]');
+  if (!cell) return;
+  const i = +cell.dataset.i, f = cell.dataset.f;
+  if (isNaN(i) || !f) return;
   e.preventDefault();
   const nx = $('#pTable').querySelector('[data-i="' + (i + 1) + '"][data-f="' + f + '"]');
   if (nx) { nx.focus(); if (nx.select) nx.select(); }
@@ -946,6 +1016,15 @@ $('#btnManual').onclick = () => {
     S.rates.unshift(v); save(); toast('Saved to rates'); go('lib');
   });
 };
+/* 覆盖时只写非空字段：空值表示这条报价没提，不该擦掉旧值 */
+function mergeFields(ex, next) {
+  const out = {};
+  Object.keys(next).forEach(k => {
+    const v = next[k];
+    if (v !== '' && v !== null && v !== undefined) out[k] = v;
+  });
+  return out;
+}
 $('#btnSaveRows').onclick = () => {
   const ok = PARSED.filter(r => r.pol && r.pod && (r.p20 !== '' || r.p40 !== '' || r.air !== ''));
   if (!ok.length) { toast('No complete rows to save'); return; }
@@ -955,11 +1034,13 @@ $('#btnSaveRows').onclick = () => {
     /* 同船司同航线视为新报价，覆盖旧价，不堆重复行 */
     const ex = r.carrier ? S.rates.find(x => x.carrier === r.carrier && x.pol === r.pol && x.pod === r.pod && (x.curr || 'USD') === (r.curr || 'USD')) : null;
     if (ex) {
-      if (String(ex.p40) !== String(r.p40)) { ex.prev40 = ex.p40; ex.prev20 = ex.p20; }
-      Object.assign(ex, {
-        p20: r.p20, p40: r.p40, air: r.air, etdMode: r.etdMode, etd: r.etd, tt: r.tt, fd: r.fd,
-        note: r.note || ex.note, source: r.source || ex.source, ts: Date.now()
-      });
+      if (r.p40 !== '' && String(ex.p40) !== String(r.p40)) { ex.prev40 = ex.p40; ex.prev20 = ex.p20; }
+      if (r.p20 !== '' && String(ex.p20) !== String(r.p20)) ex.prev20 = ex.p20;
+      Object.assign(ex, mergeFields(ex, {
+        p20: r.p20, p40: r.p40, air: r.air,
+        etdMode: r.etd === '' ? '' : r.etdMode, etd: r.etd,
+        tt: r.tt, fd: r.fd, note: r.note, source: r.source
+      }), { ts: Date.now() });
       ids.push(ex.id); upd++;
     } else {
       const nr = {
@@ -1022,16 +1103,29 @@ function sortRows(rows, st) {
 }
 function thOf(st, k, label, cls) {
   const on = st.k === k;
-  return '<th class="' + (cls ? cls + ' ' : '') + 'sort' + (on ? ' on' : '') + '" data-sk="' + k + '">' + label +
+  const state = on ? (st.d > 0 ? 'ascending' : 'descending') : 'none';
+  return '<th class="' + (cls ? cls + ' ' : '') + 'sort' + (on ? ' on' : '') + '" data-sk="' + k + '" tabindex="0" role="button" aria-sort="' + state + '">' + label +
     (on ? '<i>' + (st.d > 0 ? '↑' : '↓') + '</i>' : '') + '</th>';
 }
 function bindSort(tbl, st, redraw) {
-  tbl.addEventListener('click', e => {
-    const h = e.target.closest('[data-sk]');
-    if (!h) return;
+  const toggle = h => {
     const k = h.dataset.sk;
     if (st.k === k) st.d = -st.d; else { st.k = k; st.d = DEFD[k] || 1; }
     redraw();
+    const keep = tbl.querySelector('th[data-sk="' + k + '"]');
+    if (keep && document.activeElement !== keep) keep.focus();
+  };
+  tbl.addEventListener('click', e => {
+    const h = e.target.closest('[data-sk]');
+    if (!h) return;
+    toggle(h);
+  });
+  tbl.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const h = e.target.closest('[data-sk]');
+    if (!h) return;
+    e.preventDefault();
+    toggle(h);
   });
 }
 
@@ -1870,7 +1964,7 @@ $('#recTable').addEventListener('click', e => {
     if (!q) return;
     modal('Quote — ' + (q.cust || ''), '<pre class="out plain">' + esc(q.text) + '</pre>', 'Close', () => {});
     const btns = $('#modal').querySelectorAll('.mfoot .btn');
-    if (btns[1]) btns[1].onclick = () => $('#modal').classList.add('hidden');
+    if (btns[1]) btns[1].onclick = () => hideModal();
   }
   if (re) {
     const q = S.quotes.find(x => x.id === re.dataset.re);
@@ -1894,7 +1988,7 @@ $('#recTable').addEventListener('click', e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     const m = $('#modal');
-    if (m && !m.classList.contains('hidden')) { m.classList.add('hidden'); e.preventDefault(); }
+    if (m && !m.classList.contains('hidden')) { hideModal(); e.preventDefault(); }
     return;
   }
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
@@ -1912,7 +2006,8 @@ function dl(text, name, mime) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1500);
 }
 const csvCell = v => {
-  const s = v === null || v === undefined ? '' : String(v);
+  let s = v === null || v === undefined ? '' : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
   return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 };
 function isoLocal(ts) {
@@ -2098,7 +2193,7 @@ function mergeIn(o) {
       if (!num(nr.ts)) nr.ts = Date.now();
       ids.add(nr.id); S.rates.push(nr); idx.set(k, nr); add++;
     } else if (num(r.ts) > num(ex.ts)) {
-      Object.assign(ex, r, { id: ex.id }); upd++;
+      Object.assign(ex, mergeFields(ex, r), { id: ex.id }); upd++;
     } else skip++;
   });
   let cAdd = 0;
