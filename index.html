@@ -341,7 +341,6 @@ td input.cell.bad{border-color:rgba(215,0,21,.55);background:rgba(215,0,21,.04);
     <span class="arrow">→</span>
     <label class="fld"><span>POD</span><input id="bPod" class="w140" placeholder="Los Angeles"></label>
     <label class="fld"><span>Source</span><input id="bSrc" class="w140" placeholder="Desk / Linda"></label>
-    <button class="btn" id="btnParse">Parse</button>
     <button class="btn quiet" id="btnManual">Add</button>
   </div>
 
@@ -1007,9 +1006,11 @@ $('#pTable').addEventListener('keydown', e => {
   else $('#btnSaveRows').focus();
 });
 
+let LAST_TXT = null;
 function parseNow(silent) {
   const txt = $('#paste').value;
-  if (!txt.trim()) { PARSED = []; renderPreview(); if (!silent) toast('Paste a rate first'); return; }
+  LAST_TXT = txt;
+  if (!txt.trim()) { PARSED = []; renderPreview(); if (!silent) toast('Paste a rate first'); return []; }
   const bp = $('#bPol').value.trim(), bd = $('#bPod').value.trim(), src = $('#bSrc').value.trim();
   PARSED = parseText(txt);
   PARSED.forEach(r => { r._pol0 = r.pol; r._pod0 = r.pod; });
@@ -1020,11 +1021,11 @@ function parseNow(silent) {
     r.source = src;
   });
   renderPreview();
-  if (silent) { if (PARSED.length) toast(PARSED.length + ' rows parsed'); }
+  if (silent === 'quiet') { /* 边打边识别，不打扰 */ }
+  else if (silent) { if (PARSED.length) toast(PARSED.length + ' rows parsed'); }
   else toast(PARSED.length ? PARSED.length + ' rows — check and save' : 'Nothing parsed — add manually');
   return PARSED;
 }
-$('#btnParse').onclick = () => parseNow(false);
 /* 改 POL/POD/Source 立即覆盖到当前预览，不用重新粘一次 */
 function applyBar() {
   if (!PARSED.length) return;
@@ -1038,8 +1039,13 @@ function applyBar() {
 }
 const applyBarSoon = debounce(applyBar, 120);
 ['#bPol', '#bPod', '#bSrc'].forEach(s => $(s).addEventListener('input', applyBarSoon));
-/* 粘完就识别，不用点 */
+/* 粘完即识别；手打/改字也识别，400ms 防抖 */
 $('#paste').addEventListener('paste', () => setTimeout(() => parseNow(true), 40));
+const autoParse = debounce(() => {
+  if ($('#paste').value === LAST_TXT) return;
+  parseNow('quiet');
+}, 400);
+$('#paste').addEventListener('input', autoParse);
 $('#paste').addEventListener('change', () => { if ($('#paste').value.trim()) parseNow(true); });
 $('#btnDropRows').onclick = () => { PARSED = []; renderPreview(); };
 
@@ -1083,6 +1089,7 @@ function mergeFields(ex, next) {
   return out;
 }
 $('#btnSaveRows').onclick = () => {
+  if ($('#paste').value.trim() && $('#paste').value !== LAST_TXT) parseNow('quiet');
   const ok = PARSED.filter(r => r.pol && r.pod && (r.p20 !== '' || r.p40 !== '' || r.air !== ''));
   if (!ok.length) { toast('No complete rows to save'); return; }
   let add = 0, upd = 0;
@@ -2094,7 +2101,7 @@ document.addEventListener('keydown', e => {
   }
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
     const v = (location.hash || '#in').slice(1);
-    if (v === 'in') { e.preventDefault(); if (PARSED.length) $('#btnSaveRows').click(); else parseNow(false); }
+    if (v === 'in') { e.preventDefault(); if ($('#paste').value.trim() && $('#paste').value !== LAST_TXT) parseNow('quiet'); if (PARSED.length) $('#btnSaveRows').click(); else parseNow(false); }
     else if (v === 'quote') { e.preventDefault(); $('#btnCopy').click(); }
   }
 });
