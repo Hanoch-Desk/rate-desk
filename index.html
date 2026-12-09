@@ -970,6 +970,8 @@ $('#pTable').addEventListener('change', e => {
   if (i === undefined || !el.dataset.f) return;
   PARSED[+i][el.dataset.f] = el.value;
   const r = PARSED[+i];
+  if (el.dataset.f === 'pol') r._pol0 = el.value;
+  if (el.dataset.f === 'pod') r._pod0 = el.value;
   if (el.dataset.f === 'etd') {
     r.etdBad = el.value.trim() && badDate(el.value) ? 1 : 0;
     el.classList.toggle('bad', !!r.etdBad);
@@ -1010,11 +1012,11 @@ function parseNow(silent) {
   if (!txt.trim()) { PARSED = []; renderPreview(); if (!silent) toast('Paste a rate first'); return; }
   const bp = $('#bPol').value.trim(), bd = $('#bPod').value.trim(), src = $('#bSrc').value.trim();
   PARSED = parseText(txt);
+  PARSED.forEach(r => { r._pol0 = r.pol; r._pod0 = r.pod; });
+  /* 手填的 POL/POD/Source 优先：填了就覆盖解析结果，没填才用文本里的 */
   PARSED.forEach(r => {
-    if (!r.pol && bp) r.pol = bp;
-    if (!r.pod && bd) r.pod = bd;
-    if (bp) r.pol = r.pol || bp;
-    if (bd) r.pod = r.pod || bd;
+    r.pol = bp || r._pol0 || '';
+    r.pod = bd || r._pod0 || '';
     r.source = src;
   });
   renderPreview();
@@ -1023,6 +1025,19 @@ function parseNow(silent) {
   return PARSED;
 }
 $('#btnParse').onclick = () => parseNow(false);
+/* 改 POL/POD/Source 立即覆盖到当前预览，不用重新粘一次 */
+function applyBar() {
+  if (!PARSED.length) return;
+  const bp = $('#bPol').value.trim(), bd = $('#bPod').value.trim(), src = $('#bSrc').value.trim();
+  PARSED.forEach(r => {
+    r.pol = bp || r._pol0 || '';
+    r.pod = bd || r._pod0 || '';
+    r.source = src;
+  });
+  renderPreview();
+}
+const applyBarSoon = debounce(applyBar, 120);
+['#bPol', '#bPod', '#bSrc'].forEach(s => $(s).addEventListener('input', applyBarSoon));
 /* 粘完就识别，不用点 */
 $('#paste').addEventListener('paste', () => setTimeout(() => parseNow(true), 40));
 $('#paste').addEventListener('change', () => { if ($('#paste').value.trim()) parseNow(true); });

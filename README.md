@@ -16,7 +16,7 @@ Rate Desk keeps one record per **carrier × lane × currency**, and lets you pic
 
 ## What it does
 
-- **Paste to parse.** Drop any carrier message into the box. Carriers, ports, 20GP/40HQ, air rate (`$9.4/KG`), ETD or validity, transit time and free days are all picked out. No "Parse" click needed — parsing fires on paste.
+- **Paste to parse.** Drop any carrier message into the box. Carriers, ports, 20GP/40HQ, air rate (`$9.4/KG`), ETD or validity, transit time and free days are all picked out. No "Parse" click needed — parsing fires on paste. Anything typed into POL / POD / Source above the box wins over what the text says; clear the field and the parsed value comes back.
 - **Tag a row as a local charge.** The parsed table has a `Scope` column. Type `Origin`, `OWS`, whatever it is, and that row is written into Local charges as `carrier: "USD 550/1100"`; change the price or clear the tag and the entry follows.
 - **One row per lane.** Re-entering the same carrier + lane + currency updates that row instead of duplicating it, and keeps the previous 40HQ price so you get a `↓` / `↑` marker. Only the fields you actually wrote are updated: re-paste a line with nothing but a 40HQ price and the stored 20GP, transit, free days and validity stay where they were. Tick boxes for batch delete, header box for everything currently filtered. Sortable headers are reachable with `Tab`, toggled with `Enter` or `Space`, and announce their state.
 - **Stale rates are visible.** A red `Expired` chip when the validity date has passed, a grey `Sailed` chip when the ETD is behind you. _Select expired_ in the toolbar ticks every stale row in the current filter in one click, and the ticked rows go in a single confirmed delete.
