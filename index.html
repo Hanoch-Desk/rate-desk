@@ -239,6 +239,7 @@ textarea.out::placeholder{color:var(--ink-3);font-family:var(--sans);font-size:v
 .schip:hover{background:var(--surface-2);color:var(--ink)}
 .rbar{display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s2)}
 .rbar .rsearch{flex:1;max-width:340px;height:30px;font-size:var(--fs-12)}
+#custQ{width:190px;height:28px;font-size:var(--fs-12)}
 .rcount{margin-left:auto;font-size:var(--fs-11);color:var(--ink-3);font-variant-numeric:tabular-nums}
 .morecell{text-align:center;padding:8px 0}
 .morecell .btn{height:28px;font-size:var(--fs-12);padding:0 12px}
@@ -426,7 +427,7 @@ td input.cell.bad{border-color:rgba(215,0,21,.55);background:rgba(215,0,21,.04);
 
 <!-- ============ History ============ -->
 <section id="v-rec" class="view">
-  <div class="sec-head"><h2>Customer markups</h2></div>
+  <div class="sec-head"><h2>Customer markups</h2><input id="custQ" class="rsearch" placeholder="Search customer" aria-label="Search customers"></div>
   <div class="tbl"><table id="custTable"></table></div>
   <div class="sec-head"><h2>Quote history</h2></div>
   <div class="rbar"><input id="recSearch" class="rsearch" placeholder="Search customer, lane, carrier, text"><span class="rcount" id="recCount" aria-live="polite"></span><button class="btn sm" id="recClearAll">Clear all</button></div>
@@ -2023,18 +2024,55 @@ function tstamp(ts) {
   return p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
 }
 let RECN = 30; const RECSTEP = 30; let RECQ = ''; const RECSEL = new Set();
+let CUSTN = 8; const CUSTSTEP = 8; let CUSTQ = '';
+function editCustomer(id) {
+  const c = S.customers.find(x => x.id === id);
+  if (!c) return;
+  const body = '<div class="mgrid">' +
+    '<label class="fld"><span>Customer</span><input id="m_cust" value="' + esc(c.name) + '"></label>' +
+    '<label class="fld"><span>Markup</span><select id="m_mkType">' +
+      '<option value="fixed"' + (c.mkType === 'pct' ? '' : ' selected') + '>Per box</option>' +
+      '<option value="pct"' + (c.mkType === 'pct' ? ' selected' : '') + '>Percent</option></select></label>' +
+    '<label class="fld"><span>Value</span><input id="m_mkVal" class="mono" inputmode="decimal" value="' + esc(c.mkVal) + '"></label>' +
+    '</div>';
+  modal('Edit customer markup', body, 'Save', m => {
+    const name = (m.querySelector('#m_cust').value || '').trim();
+    if (!name) { toast('Customer name first'); return false; }
+    if (S.customers.some(x => x.id !== c.id && x.name.toLowerCase() === name.toLowerCase())) {
+      toast('That customer already exists'); return false;
+    }
+    const old = c.name;
+    Object.assign(c, { name: name, mkType: m.querySelector('#m_mkType').value, mkVal: num(m.querySelector('#m_mkVal').value) });
+    if (old !== name) S.quotes.forEach(q => { if (q.cust === old) q.cust = name; });
+    save();
+    if ($('#qCust').value.trim() === old) {
+      $('#qCust').value = name;
+      $('#qMkType').value = c.mkType; $('#qMkVal').value = c.mkVal;
+      drawPick(); drawOut();
+    }
+    drawRec(); toast('Markup updated');
+  });
+}
 function drawRec() {
-  const cs = S.customers;
+  const allC = S.customers;
+  const cq = CUSTQ.trim().toLowerCase();
+  const cs = cq ? allC.filter(c => c.name.toLowerCase().indexOf(cq) >= 0) : allC;
+  const cshow = cs.slice(0, CUSTN);
   let h = '<colgroup><col style="width:44%"><col style="width:26%"><col style="width:14%"><col style="width:16%"></colgroup>' +
     '<thead><tr><th>Customer</th><th>Markup</th><th class="n">Used</th><th></th></tr></thead><tbody>';
-  if (!cs.length) h += '<tr><td colspan="4"><div class="empty">No customers yet</div></td></tr>';
-  cs.forEach(c => {
+  if (!cs.length) h += '<tr><td colspan="4"><div class="empty">' + (allC.length ? 'No match' : 'No customers yet') + '</div></td></tr>';
+  cshow.forEach(c => {
     const n = S.quotes.filter(q => q.cust === c.name).length;
-    h += '<tr><td class="car">' + esc(c.name) + '</td>' +
+    h += '<tr><td class="car" title="' + esc(c.name) + '">' + esc(c.name) + '</td>' +
       '<td class="mono">' + (c.mkType === 'pct' ? '+' + c.mkVal + '%' : '+$' + fmt(c.mkVal) + '/box') + '</td>' +
       '<td class="n">' + n + '</td>' +
-      '<td><span class="rowacts"><button class="btn link" data-rmc="' + c.id + '">Delete</button></span></td></tr>';
+      '<td><span class="rowacts"><button class="btn link" data-rmc-edit="' + c.id + '" aria-label="Edit markup for ' + esc(c.name) + '">Edit</button>' +
+      '<button class="btn link" data-rmc="' + c.id + '" aria-label="Delete markup for ' + esc(c.name) + '">Delete</button></span></td></tr>';
   });
+  if (cs.length > cshow.length) {
+    h += '<tr><td colspan="4" class="morecell"><button class="btn sm" id="custMore">Show ' +
+      Math.min(CUSTSTEP, cs.length - cshow.length) + ' more</button></td></tr>';
+  }
   $('#custTable').innerHTML = h + '</tbody>';
 
   [...RECSEL].forEach(id => { if (!S.quotes.some(q => q.id === id)) RECSEL.delete(id); });
@@ -2083,10 +2121,18 @@ function recHay(q) {
     .join(' ').toLowerCase();
 }
 $('#custTable').addEventListener('click', e => {
+  if (e.target.closest('#custMore')) { CUSTN += CUSTSTEP; drawRec(); return; }
+  const edit = e.target.closest('[data-rmc-edit]');
+  if (edit) { editCustomer(edit.dataset.rmcEdit); return; }
   const b = e.target.closest('[data-rmc]');
   if (!b) return;
   S.customers = S.customers.filter(c => c.id !== b.dataset.rmc);
   save(); drawRec(); toast('Deleted');
+});
+$('#custQ').addEventListener('input', e => {
+  CUSTQ = e.target.value;
+  CUSTN = CUSTSTEP;
+  drawRecLater();
 });
 const drawRecLater = debounce(drawRec, 180);
 $('#recSearch').addEventListener('input', e => {
