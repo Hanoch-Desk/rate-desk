@@ -17,6 +17,7 @@ Rate Desk keeps one record per **carrier × lane × currency**, and lets you pic
 ## What it does
 
 - **Paste to parse.** Drop any carrier message into the box. Carriers, ports, 20GP/40HQ, air rate (`$9.4/KG`), ETD or validity, transit time and free days are all picked out. No "Parse" click needed — parsing fires on paste.
+- **Tag a row as a local charge.** The parsed table has a `Scope` column. Type `Origin`, `OWS`, whatever it is, and that row is written into Local charges as `carrier: "USD 550/1100"`; change the price or clear the tag and the entry follows.
 - **One row per lane.** Re-entering the same carrier + lane + currency updates that row instead of duplicating it, and keeps the previous 40HQ price so you get a `↓` / `↑` marker.
 - **Stale rates are visible.** `Expired` when the validity date has passed, `Sailed` when the ETD is behind you.
 - **Markup per customer.** Fixed per box or percentage, remembered per customer name, applied to container prices only (air stays as quoted).
@@ -41,7 +42,7 @@ The text box is editable. Type over the generated block, add a line, drop a carr
 
 Origin and destination charges are yours, not the carrier's, so they live in their own little store: **Quote → Local charges**.
 
-Each entry has a label, a scope and free text in whatever format you send. Scope is a free-text field with suggestions (`Origin`, `Destination`, `OWS`, `Demurrage`, `Detention`, `Customs`) — type any category you need and it is remembered. `{pol}`, `{pod}` and `{date}` are filled in when the block is inserted.
+Each entry has a label, a scope and free text in whatever format you send. Scope is a plain field with a row of one-click categories underneath (`Origin`, `Destination`, `OWS`, `Demurrage`, `Detention`, `Customs`) — no dropdown, and any new category you type is remembered. `{pol}`, `{pod}` and `{date}` are filled in when the block is inserted.
 
 In the quote box, type `@` to insert one:
 

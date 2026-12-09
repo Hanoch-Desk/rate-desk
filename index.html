@@ -211,6 +211,9 @@ textarea.out::placeholder{color:var(--ink-3);font-family:var(--sans);font-size:v
 .lchip{font-size:10px;font-weight:400;letter-spacing:.02em;color:var(--ink-2);border:1px solid var(--line-2);border-radius:999px;padding:0 7px;line-height:16px;white-space:nowrap}
 .lrow .la{display:flex;gap:var(--s1);opacity:.55;transition:opacity .1s ease}
 .lrow:hover .la,.lrow:focus-within .la{opacity:1}
+.schips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.schip{font:inherit;font-size:var(--fs-11);height:22px;padding:0 9px;border:1px solid var(--line-2);border-radius:999px;background:none;color:var(--ink-2);cursor:pointer;transition:color .1s ease,background .1s ease}
+.schip:hover{background:var(--surface-2);color:var(--ink)}
 .lform{margin-top:var(--s4);border-top:1px solid var(--line);padding-top:var(--s4)}
 .lform[hidden]{display:none}
 .hint{font-size:var(--fs-11);color:var(--ink-3);margin:0 0 var(--s3)}
@@ -755,10 +758,43 @@ function modal(title, body, okText, onOk) {
 /* ---------- 录入 ---------- */
 let PARSED = [];
 const P_COLS = [
-  ['carrier', 'Carrier', 14], ['pol', 'POL', 9], ['pod', 'POD', 10],
-  ['p20', '20GP', 8], ['p40', '40HQ', 8], ['air', 'Air', 7], ['etdMode', 'Type', 7],
-  ['etd', 'Date', 8], ['tt', 'TT', 6], ['fd', 'Free', 6], ['note', 'Note', 13]
+  ['carrier', 'Carrier', 11], ['pol', 'POL', 8], ['pod', 'POD', 9],
+  ['p20', '20GP', 7], ['p40', '40HQ', 7], ['air', 'Air', 6], ['etdMode', 'Type', 7],
+  ['etd', 'Date', 7], ['tt', 'TT', 5], ['fd', 'Free', 5], ['note', 'Note', 14],
+  ['scope', 'Scope', 10]
 ];
+const SCOPE_CANON = { origin: 'Origin', destination: 'Destination', ows: 'OWS', demurrage: 'Demurrage', detention: 'Detention', customs: 'Customs' };
+function canonScope(s) { const k = String(s || '').trim(); return SCOPE_CANON[k.toLowerCase()] || k; }
+function rowAmount(r) {
+  const cur = String(r.curr || 'USD').toUpperCase();
+  const sea = [r.p20, r.p40].map(x => String(x == null ? '' : x).trim()).filter(Boolean).join('/');
+  if (sea) return cur + ' ' + sea;
+  const air = String(r.air || '').trim();
+  return air ? cur + ' ' + air + '/KG' : '';
+}
+/* 给某行打了 scope，就把这条费用写进 Local charges：label = 船司，正文 carrier: "币种金额" */
+function syncScopeRow(r, quiet) {
+  const scope = canonScope(r.scope);
+  if (!scope || !rowAmount(r)) {
+    if (r.lid) {
+      const i = S.locals.findIndex(x => x.id === r.lid);
+      if (i >= 0) S.locals.splice(i, 1);
+      r.lid = null; save();
+    }
+    return;
+  }
+  const label = String(r.carrier || '').trim() || 'Local';
+  const body = label + ': "' + rowAmount(r) + '"';
+  let l = r.lid ? S.locals.find(x => x.id === r.lid) : null;
+  if (!l) {
+    l = { id: uid(), scope: scope, label: label, body: body, ts: Date.now() };
+    S.locals.push(l); r.lid = l.id;
+    if (!quiet) toast('Added to local charges');
+  } else {
+    Object.assign(l, { scope: scope, label: label, body: body, ts: Date.now() });
+  }
+  save();
+}
 
 function renderPreview() {
   const t = $('#pTable');
@@ -777,7 +813,8 @@ function renderPreview() {
           '<option value="VALID"' + (r.etdMode === 'VALID' ? ' selected' : '') + '>Valid</option></select></td>';
       } else {
         h += '<td><input class="cell' + (c[0] === 'p20' || c[0] === 'p40' || c[0] === 'air' || c[0] === 'tt' || c[0] === 'fd' ? ' mono' : '') +
-          '" data-i="' + i + '" data-f="' + c[0] + '" value="' + esc(r[c[0]]) + '"></td>';
+          '" data-i="' + i + '" data-f="' + c[0] + '"' + (c[0] === 'scope' ? ' placeholder="—"' : '') +
+          ' value="' + esc(r[c[0]]) + '"></td>';
       }
     });
     h += '<td><button class="btn link" data-x="' + i + '">×</button></td></tr>';
@@ -796,10 +833,21 @@ $('#pTable').addEventListener('change', e => {
   const el = e.target, i = el.dataset.i;
   if (i === undefined || !el.dataset.f) return;
   PARSED[+i][el.dataset.f] = el.value;
+  const r = PARSED[+i];
+  if (el.dataset.f === 'scope' || (r.lid && ['carrier', 'p20', 'p40', 'air'].indexOf(el.dataset.f) >= 0)) {
+    if (el.dataset.f === 'scope') el.value = canonScope(el.value);
+    syncScopeRow(r);
+  }
 });
 $('#pTable').addEventListener('click', e => {
   const b = e.target.closest('[data-x]');
   if (!b) return;
+  const r = PARSED[+b.dataset.x];
+  if (r && r.lid) {
+    const k = S.locals.findIndex(x => x.id === r.lid);
+    if (k >= 0) S.locals.splice(k, 1);
+    save();
+  }
   PARSED.splice(+b.dataset.x, 1);
   renderPreview();
 });
@@ -1390,9 +1438,9 @@ function openLocals() {
     '<div class="lform" id="lform" hidden>' +
       '<div class="mgrid" style="grid-template-columns:1fr 168px">' +
         '<label class="fld"><span>Label</span><input id="l_label" placeholder="Shenzhen origin local"></label>' +
-        '<label class="fld"><span>Scope</span><input id="l_scope" list="l_scopes" placeholder="Origin"><datalist id="l_scopes">' +
-          '<option>Origin</option><option>Destination</option><option>OWS</option><option>Demurrage</option><option>Detention</option><option>Customs</option></datalist></label>' +
+        '<label class="fld"><span>Scope</span><input id="l_scope" placeholder="Origin"></label>' +
       '</div>' +
+      '<div class="schips" id="l_chips"></div>' +
       '<label class="fld mt"><span>Text</span><textarea id="l_body" rows="3" placeholder="LOCAL CHARGES AT ORIGIN&#10;THC CNY 850/20GP · 1250/40HQ&#10;DOC CNY 300/BL"></textarea></label>' +
       '<div class="mt" style="display:flex;gap:var(--s1)"><button class="btn sm primary" id="l_add">Add</button>' +
       '<button class="btn quiet sm" id="l_cancel">Cancel</button></div>' +
@@ -1403,11 +1451,16 @@ function openLocals() {
   const cancel = m.querySelector('[data-c]'); if (cancel) cancel.hidden = true;
   const q = s => m.querySelector(s);
   renderLocalRows('');
-  /* 已有条目用过的 scope 也进候选，新类别自动被记住 */
-  const dls = q('#l_scopes');
-  [...new Set(S.locals.map(l => String(l.scope || '').trim()).filter(Boolean))].forEach(s => {
-    if (![...dls.options].some(o => o.value.toLowerCase() === s.toLowerCase())) dls.insertAdjacentHTML('beforeend', '<option>' + esc(s) + '</option>');
-  });
+  /* scope 不用下拉：给一排可点的类别，也可以直接打字 */
+  const chipBox = q('#l_chips');
+  const PRESETS = ['Origin', 'Destination', 'OWS', 'Demurrage', 'Detention', 'Customs'];
+  const used = [...new Set(S.locals.map(l => scopeLabel(l)).filter(Boolean))];
+  const all = PRESETS.concat(used.filter(u => !PRESETS.some(p => p.toLowerCase() === u.toLowerCase())));
+  chipBox.innerHTML = all.map(s => '<button type="button" class="schip" data-sv="' + esc(s) + '">' + esc(s) + '</button>').join('');
+  chipBox.onclick = e => {
+    const b = e.target.closest('[data-sv]'); if (!b) return;
+    q('#l_scope').value = b.dataset.sv;
+  };
   /* 列表为空时直接展开表单，少一次点击 */
   if (!S.locals.length) { localsForm(true); q('#l_label').focus(); }
   q('#l_search').oninput = () => renderLocalRows(q('#l_search').value);
