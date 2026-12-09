@@ -240,6 +240,7 @@ textarea.out::placeholder{color:var(--ink-3);font-family:var(--sans);font-size:v
 .rbar{display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s2)}
 .rbar .rsearch{flex:1;max-width:340px;height:30px;font-size:var(--fs-12)}
 #custQ{width:190px;height:28px;font-size:var(--fs-12)}
+#qClear{margin-left:auto}
 .rcount{margin-left:auto;font-size:var(--fs-11);color:var(--ink-3);font-variant-numeric:tabular-nums}
 .morecell{text-align:center;padding:8px 0}
 .morecell .btn{height:28px;font-size:var(--fs-12);padding:0 12px}
@@ -387,6 +388,7 @@ td input.cell.bad{border-color:rgba(215,0,21,.55);background:rgba(215,0,21,.04);
     <input id="qSearch" class="w160" placeholder="Search carrier, port">
     <select id="qPol" class="w110"></select>
     <select id="qPod" class="w110"></select>
+    <button class="btn link" id="qClear" hidden>Clear</button>
   </div>
   <div class="tbl tall"><table id="pickTable"></table></div>
   <div class="picked" id="picked"></div>
@@ -1461,6 +1463,18 @@ bindSort($('#libTable'), SORTS.lib, drawLib);
 /* ---------- 出报价 ---------- */
 let QSEL = [];
 let QINIT = false;
+let PICK_ROWS = [];
+function syncPickAll() {
+  const h = $('#pickAll');
+  if (h) {
+    const n = PICK_ROWS.filter(id => QSEL.indexOf(id) >= 0).length;
+    h.disabled = !PICK_ROWS.length;
+    h.checked = n > 0 && n === PICK_ROWS.length;
+    h.indeterminate = n > 0 && n < PICK_ROWS.length;
+  }
+  const c = $('#qClear');
+  if (c) c.hidden = !QSEL.length;
+}
 function mk(c) {
   if (c === '' || c === null || c === undefined) return '';
   const t = $('#qMkType').value, v = num($('#qMkVal').value), step = num($('#qRound').value);
@@ -1568,9 +1582,10 @@ function drawPick() {
     return true;
   }), SORTS.pick);
   const st = SORTS.pick;
+  PICK_ROWS = rows.map(r => r.id);
 
   let h = '<colgroup><col style="width:4%"><col style="width:18%"><col style="width:18%"><col style="width:11%"><col style="width:11%"><col style="width:9%"><col style="width:14%"><col style="width:8%"><col style="width:7%"></colgroup>' +
-    '<thead><tr><th></th>' + thOf(st, 'lane', 'Lane') + thOf(st, 'carrier', 'Carrier') + thOf(st, 'p20', '20GP', 'n') +
+    '<thead><tr><th class="cb"><label><input type="checkbox" id="pickAll" title="Select all" aria-label="Select every rate in this filter"></label></th>' + thOf(st, 'lane', 'Lane') + thOf(st, 'carrier', 'Carrier') + thOf(st, 'p20', '20GP', 'n') +
     thOf(st, 'p40', '40HQ', 'n') + thOf(st, 'air', 'Air', 'n') + thOf(st, 'date', 'Date') + thOf(st, 'tt', 'TT', 'n') +
     thOf(st, 'fd', 'Free', 'n') + '</tr></thead><tbody>';
   if (!rows.length) h += '<tr><td colspan="9"><div class="empty">' + (S.rates.length ? 'No rates match this filter' : 'No rates yet') + '</div></td></tr>';
@@ -1586,6 +1601,7 @@ function drawPick() {
       '<td class="n">' + (dv(r.fd) ? dv(r.fd) + 'd' : '—') + '</td></tr>';
   });
   $('#pickTable').innerHTML = h + '</tbody>';
+  syncPickAll();
 }
 function drawQuote() {
   if (!QINIT) { QINIT = true; if (!QSEL.length) autoPick(); }
@@ -1917,12 +1933,23 @@ $('#btnLocal').onclick = openLocals;
 $('#btnReset').onclick = () => { QDIRTY = false; drawOut(true); };
 
 bindSort($('#pickTable'), SORTS.pick, drawPick);
+/* 表头一次选完当前筛选，再点一次全取消 */
 $('#pickTable').addEventListener('change', e => {
+  if (e.target.id === 'pickAll') {
+    if (e.target.checked) {
+      PICK_ROWS.forEach(id => { if (QSEL.indexOf(id) < 0) QSEL.push(id); });
+    } else {
+      QSEL = QSEL.filter(id => PICK_ROWS.indexOf(id) < 0);
+    }
+    drawPick(); drawOut();
+    return;
+  }
   const c = e.target.closest('[data-pick]');
   if (!c) return;
   const id = c.dataset.pick;
   if (c.checked) { if (QSEL.indexOf(id) < 0) QSEL.push(id); }
   else QSEL = QSEL.filter(x => x !== id);
+  syncPickAll();
   drawOut();
 });
 /* 点整行就选中，不用非要点到小方框 */
@@ -1936,8 +1963,10 @@ $('#pickTable').addEventListener('click', e => {
   const id = c.dataset.pick;
   if (c.checked) { if (QSEL.indexOf(id) < 0) QSEL.push(id); }
   else QSEL = QSEL.filter(x => x !== id);
+  syncPickAll();
   drawOut();
 });
+$('#qClear').onclick = () => { QSEL = []; drawPick(); drawOut(); };
 $('#picked').addEventListener('click', e => {
   const b = e.target.closest('[data-un]');
   if (!b) return;

@@ -38,6 +38,8 @@ One carrier per block, blocks separated by a blank line. `Valid 12.20` replaces 
 
 The text box is editable. Type over the generated block, add a line, drop a carrier — whatever you send is what you get. If you then change the selection or the markup, `Regenerate` appears next to the buttons and rewrites the block from the current picks.
 
+Picking rates: click the row, its checkbox, or the header box to take everything the current search and POL/POD filter matched (click it again to drop the lot); **Clear** at the right of the filter bar empties the selection in one go, and each picked rate also has its own `×` below the table.
+
 Saving is deliberately one-shot: the button turns into **Saved** and stays disabled until something actually changes, and a second click within three seconds on identical text is ignored.
 
 ## Local charges
