@@ -38,6 +38,8 @@ One carrier per block, blocks separated by a blank line. `Valid 12.20` replaces 
 
 The text box is editable. Type over the generated block, add a line, drop a carrier — whatever you send is what you get. If you then change the selection or the markup, `Regenerate` appears next to the buttons and rewrites the block from the current picks.
 
+Saving is deliberately one-shot: the button turns into **Saved** and stays disabled until something actually changes, and a second click within three seconds on identical text is ignored.
+
 ## Local charges
 
 Origin and destination charges are yours, not the carrier's, so they live in their own little store: **Quote → Local charges**.
@@ -73,9 +75,10 @@ Charges grow into a long list, so the manager has a search field and a scrolling
 - **Saving is automatic.** Every change — a pasted rate, a markup edit, a saved quote — is written to `localStorage` immediately, with no save button and no save status in the way.
 - **Storage ceiling is visible.** Browsers cap `localStorage` around 5 MiB (roughly 20,000 rates). Past 80% a thin bar appears under the header with a one-click **Export JSON**; if a write actually fails, the bar turns into a warning and the page refuses to close silently without a backup first.
 - **Auto-save to a file.** Export → *Auto-save to file…* picks a JSON file once. From then on every change is written to that file on disk (debounced, ~1s), so your rate book exists outside the browser. Chrome and Edge only; the browser re-asks for permission once per session.
-- **Sorting.** Click any column header. Numeric columns sort by value, empty cells always sink to the bottom, dates default to newest first. Sortable headers also take keyboard focus — `Tab` to reach one, `Enter` or `Space` to flip it.
+- **Sorting.** Click any column header. Numeric columns sort by value, `0` is a real value, empty cells always sink to the bottom whichever direction you sort, dates default to newest first. Sortable headers also take keyboard focus — `Tab` to reach one, `Enter` or `Space` to flip it.
 - **Export.** CSV for Excel (one row per rate, UTF-8 BOM so Excel opens it cleanly) or JSON for a full backup including customers and quote history. Cells starting with `= + - @` get a leading apostrophe so a pasted note can never turn into an Excel formula.
-- **Import.** Accepts `.json` and `.csv`, and **merges — it never overwrites the file in the app**. Rates dedupe on carrier + lane + currency, newer timestamps win, older ones are skipped; fields the imported row leaves empty keep the value already stored. Importing the same file twice adds nothing.
+- **Import.** Accepts `.json` and `.csv`, and **merges — it never overwrites the file in the app**. Rates dedupe on carrier + lane + currency, newer timestamps win, older ones are skipped; fields the imported row leaves empty keep the value already stored, rows with no price at all are skipped and counted. Semicolon CSVs are read too, and a CSV with an unclosed quote is reported instead of half-imported. Importing the same file twice adds nothing.
+- **Bad dates are caught.** `ETD 13.45` is not saved as a date — the field turns red in the preview, the value is dropped, and the quote simply omits the ETD line.
 - **Keyboard.** `Ctrl/Cmd + Enter` saves on Entry and copies on Quote. `Esc` closes the dialog. `Enter` on the paste preview jumps to the same column of the next row.
 
 ## Data

@@ -28,7 +28,7 @@
   --line-2:#e8e8ed;     /* 阶7 元件边框 */
   --ink:#1d1d1f;        /* 阶12 正文 */
   --ink-2:#6e6e73;      /* 阶11 次要文字 */
-  --ink-3:#86868b;      /* 占位、弱化 */
+  --ink-3:#6c6c73;      /* 占位、弱化（≥4.5:1 on white and on #f5f5f7） */
   --accent:#0071e3;
   --accent-2:#0062c4;
   --danger:#d70015;
@@ -247,8 +247,9 @@ textarea.out::placeholder{color:var(--ink-3);font-family:var(--sans);font-size:v
 #rateExpired{margin-left:auto}
 #rateExpired .n{opacity:.55;margin-left:6px;font-variant-numeric:tabular-nums}
 .bar .count{margin-left:var(--s2)}
-.cb{width:28px;padding-left:6px!important;padding-right:0!important}
-.cb input{accent-color:var(--accent);width:14px;height:14px;margin:0;cursor:pointer;vertical-align:middle}
+.cb{width:30px;padding-left:0!important;padding-right:0!important}
+.cb label,.pick label{display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-height:32px;cursor:pointer}
+.cb input,.pick input{accent-color:var(--accent);width:15px;height:15px;margin:0;cursor:pointer;vertical-align:middle}
 .lform{margin-top:var(--s4);border-top:1px solid var(--line);padding-top:var(--s4)}
 .lform[hidden]{display:none}
 .hint{font-size:var(--fs-11);color:var(--ink-3);margin:0 0 var(--s3)}
@@ -257,8 +258,8 @@ textarea.out::placeholder{color:var(--ink-3);font-family:var(--sans);font-size:v
 .tag{background:var(--surface);border:1px solid var(--line-2);border-radius:980px;padding:1px 10px;font-size:var(--fs-12);color:var(--ink-2);display:inline-flex;gap:6px;align-items:center;height:24px}
 .tag b{font-weight:500;color:var(--ink)}
 .tag .tp{font-family:var(--mono);font-size:var(--fs-12);color:var(--ink-3)}
-.rowacts{opacity:0;pointer-events:none;transition:opacity .1s ease}
-tbody tr:hover .rowacts,tbody tr:focus-within .rowacts{opacity:1;pointer-events:auto}
+.rowacts{opacity:.45;transition:opacity .1s ease}
+tbody tr:hover .rowacts,tbody tr:focus-within .rowacts{opacity:1}
 .tag button{border:0;background:none;color:var(--ink-3);cursor:pointer;font-size:var(--fs-12);padding:0;line-height:1}
 .tag button:hover{color:var(--danger)}
 
@@ -289,6 +290,7 @@ td input.cell,td select.cell{height:30px;border-color:transparent;background:tra
 td input.cell.mono{padding-left:var(--s1)}
 td input.cell:hover,td select.cell:hover{border-color:var(--line-2);background:var(--surface)}
 td input.cell:focus,td select.cell:focus{border-color:var(--accent);background:var(--surface);outline:none}
+td input.cell.bad{border-color:rgba(215,0,21,.55);background:rgba(215,0,21,.04);color:var(--danger)}
 
 @media(max-width:720px){
   .top .wrap{gap:var(--s4);padding:0 var(--s3);height:46px}
@@ -343,7 +345,7 @@ td input.cell:focus,td select.cell:focus{border-color:var(--accent);background:v
     <button class="btn quiet" id="btnManual">Add</button>
   </div>
 
-  <textarea id="paste" spellcheck="false" placeholder="Please paste your quotation in this section！"></textarea>
+  <textarea id="paste" spellcheck="false" placeholder="Paste the carrier quotation here"></textarea>
 
   <div id="preview" class="hidden">
     <div class="sec-head">
@@ -367,7 +369,7 @@ td input.cell:focus,td select.cell:focus{border-color:var(--accent);background:v
     <label class="chk"><input type="checkbox" id="fgrp" checked>Group by lane</label>
     <button class="btn quiet sm" id="fReset">Reset</button>
     <button class="btn sm tint" id="rateExpired" hidden title="Select every expired or sailed rate in this filter">Select expired</button>
-    <span class="count" id="libN"></span>
+    <span class="count" id="libN" aria-live="polite"></span>
   </div>
   <div class="selbar" id="rateSel" hidden><span><b id="rateSelN">0</b> selected</span>
     <button class="btn link" id="rateSelDel">Delete</button><button class="btn link" id="rateSelClear">Clear</button></div>
@@ -412,8 +414,8 @@ td input.cell:focus,td select.cell:focus{border-color:var(--accent);background:v
     </div>
   </div>
   <div class="outwrap">
-    <textarea class="out" id="out" spellcheck="false" placeholder="Nothing selected"></textarea>
-    <div class="ments" id="ments" hidden></div>
+    <textarea class="out" id="out" spellcheck="false" placeholder="Nothing selected" aria-autocomplete="list" aria-expanded="false" aria-controls="ments"></textarea>
+    <div class="ments" id="ments" role="listbox" aria-multiselectable="true" hidden></div>
   </div>
   <div class="note-line" id="lastq"></div>
 </section>
@@ -423,7 +425,7 @@ td input.cell:focus,td select.cell:focus{border-color:var(--accent);background:v
   <div class="sec-head"><h2>Customer markups</h2></div>
   <div class="tbl"><table id="custTable"></table></div>
   <div class="sec-head"><h2>Quote history</h2></div>
-  <div class="rbar"><input id="recSearch" class="rsearch" placeholder="Search customer, lane, carrier, text"><span class="rcount" id="recCount"></span><button class="btn sm" id="recClearAll">Clear all</button></div>
+  <div class="rbar"><input id="recSearch" class="rsearch" placeholder="Search customer, lane, carrier, text"><span class="rcount" id="recCount" aria-live="polite"></span><button class="btn sm" id="recClearAll">Clear all</button></div>
   <div class="selbar" id="recSel" hidden><span><b id="recSelN">0</b> selected</span>
     <button class="btn link" id="recSelDel">Delete</button><button class="btn link" id="recSelClear">Clear</button></div>
   <div class="tbl"><table id="recTable"></table></div>
@@ -434,14 +436,19 @@ td input.cell:focus,td select.cell:focus{border-color:var(--accent);background:v
 <button class="totop" id="toTop" title="Back to top" aria-label="Back to top">↑</button>
 
 <div id="modal" class="modal hidden"></div>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <script>
 /* ---------- 基础 ---------- */
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const uid = () => Math.random().toString(36).slice(2, 9);
+const uid = () => {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+  return Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 8);
+};
+const debounce = (fn, ms) => { let t; return function () { const a = arguments, c = this; clearTimeout(t); t = setTimeout(() => fn.apply(c, a), ms); }; };
 const num = v => { const n = parseFloat(String(v).replace(/[^\d.\-]/g, '')); return isNaN(n) ? 0 : n; };
+const dv = v => String(v == null ? '' : v).replace(/[^\d.]/g, '');
 const fmt = n => {
   if (n === '' || n === null || n === undefined) return '';
   const x = Math.round(num(n) * 100) / 100;
@@ -454,8 +461,20 @@ const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d
 const dstr = ts => { if (!ts) return ''; const d = new Date(ts); return p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
 
 /* 日期 → 是否已过。12.13 这类没写年份的，按未来最近的年份算 */
+function badDate(s) {
+  const t = String(s || '').trim();
+  let m = t.match(/^(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})$/);
+  if (m) {
+    const d = new Date(+m[1], +m[2] - 1, +m[3]);
+    return d.getFullYear() !== +m[1] || d.getMonth() !== +m[2] - 1 || d.getDate() !== +m[3];
+  }
+  m = t.match(/^(\d{1,2})[.\-\/](\d{1,2})$/);
+  if (m) return +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31;
+  return false;
+}
 function etdISO(s) {
   const t = String(s || '').trim();
+  if (badDate(t)) return '';
   let m = t.match(/^(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})$/);
   if (m) return m[1] + '-' + p2(m[2]) + '-' + p2(m[3]);
   m = t.match(/^(\d{1,2})[.\-\/](\d{1,2})$/);
@@ -507,13 +526,17 @@ S.locals = (S.locals || []).map(l => {
   const cap = low === 'origin' ? 'Origin' : low === 'destination' ? 'Destination' : (s || 'Origin');
   return Object.assign({}, l, { scope: cap });
 });
-let SAVE_FAIL = false;
+let SAVE_FAIL = false, SAVE_T = null, SAVE_PEND = false;
 function qbar(txt) {
   const b = $('#qbar'); if (!b) return;
   b.hidden = !txt;
   if (txt) $('#qbarTxt').textContent = txt;
 }
-function save() {
+/* 写盘延后 180ms：连续操作只序列化一次；关页/切后台前同步 flush */
+function flushSave() {
+  if (SAVE_T) { clearTimeout(SAVE_T); SAVE_T = null; }
+  if (!SAVE_PEND) return;
+  SAVE_PEND = false;
   let json = '';
   try {
     json = JSON.stringify(S);
@@ -526,10 +549,17 @@ function save() {
     qbar('Storage full — new changes are not saved. Export a backup now.');
     toast('Storage write failed — export a backup');
   }
+}
+function save() {
+  SAVE_PEND = true;
+  if (!SAVE_T) SAVE_T = setTimeout(flushSave, 180);
   if (window.__saveHook) window.__saveHook();
 }
 $('#qbarExp').onclick = () => { dl(JSON.stringify(S, null, 2), 'rate-desk-backup_' + todayISO() + '.json', 'application/json'); toast('Exported JSON'); };
+window.addEventListener('pagehide', flushSave);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
 window.addEventListener('beforeunload', e => {
+  flushSave();
   if (!SAVE_FAIL) return;
   e.preventDefault(); e.returnValue = '';
 });
@@ -736,6 +766,7 @@ function classify(line) {
                 .replace(/[|,;:：+=\-–—·\/$]+/g, ' ')
                 .replace(/\s+/g, ' ').trim();
   if (rest) r.note = rest;
+  if (r.etd && badDate(r.etd)) { r.etdBad = 1; r.etd = ''; }
   return r;
 }
 
@@ -793,6 +824,7 @@ function parseText(text) {
     ['etdMode', 'etd', 'tt', 'fd', 'curr', 'pol', 'pod', 'air'].forEach(k => {
       if (info[k] !== undefined && info[k] !== '') cur[k] = info[k];
     });
+    if (info.etdBad) cur.etdBad = 1;
     if (info.note) cur.note = (cur.note ? cur.note + ' ' : '') + info.note;
   });
   flush();
@@ -886,6 +918,9 @@ function syncScopeRow(r, quiet) {
   const body = label + ': "' + rowAmount(r) + '"';
   let l = r.lid ? S.locals.find(x => x.id === r.lid) : null;
   if (!l) {
+    /* 同 scope 同 label 同金额已有条目就复用，不重复堆叠 */
+    l = S.locals.find(x => String(x.scope || '') === scope && String(x.label || '') === label && String(x.body || '') === body) || null;
+    if (l) { r.lid = l.id; save(); return; }
     l = { id: uid(), scope: scope, label: label, body: body, ts: Date.now() };
     S.locals.push(l); r.lid = l.id;
     if (!quiet) toast('Added to local charges');
@@ -912,11 +947,13 @@ function renderPreview() {
           '<option value="VALID"' + (r.etdMode === 'VALID' ? ' selected' : '') + '>Valid</option></select></td>';
       } else {
         h += '<td><input class="cell' + (c[0] === 'p20' || c[0] === 'p40' || c[0] === 'air' || c[0] === 'tt' || c[0] === 'fd' ? ' mono' : '') +
+          (c[0] === 'etd' && r.etdBad ? ' bad' : '') +
           '" data-i="' + i + '" data-f="' + c[0] + '"' + (c[0] === 'scope' ? ' placeholder="—"' : '') +
+          (c[0] === 'etd' && r.etdBad ? ' title="Not a real date — ignored"' : '') +
           ' value="' + esc(r[c[0]]) + '"></td>';
       }
     });
-    h += '<td><button class="btn link" data-x="' + i + '">×</button></td></tr>';
+    h += '<td><button class="btn link" data-x="' + i + '" aria-label="Remove row ' + (i + 1) + '">×</button></td></tr>';
   });
   h += '</tbody>';
   t.innerHTML = h;
@@ -933,6 +970,11 @@ $('#pTable').addEventListener('change', e => {
   if (i === undefined || !el.dataset.f) return;
   PARSED[+i][el.dataset.f] = el.value;
   const r = PARSED[+i];
+  if (el.dataset.f === 'etd') {
+    r.etdBad = el.value.trim() && badDate(el.value) ? 1 : 0;
+    el.classList.toggle('bad', !!r.etdBad);
+    el.title = r.etdBad ? 'Not a real date — ignored' : '';
+  }
   if (el.dataset.f === 'scope' || (r.lid && ['carrier', 'p20', 'p40', 'air'].indexOf(el.dataset.f) >= 0)) {
     if (el.dataset.f === 'scope') el.value = canonScope(el.value);
     syncScopeRow(r);
@@ -1078,21 +1120,26 @@ function etdNum(r) {
 const SK = {
   lane: r => (r.pol || '') + ' ' + (r.pod || ''),
   carrier: r => (r.carrier || '').toLowerCase(),
-  p20: r => num(r.p20), p40: r => num(r.p40), air: r => num(r.air),
-  date: r => etdNum(r), tt: r => num(r.tt), fd: r => num(r.fd),
-  source: r => (r.source || '').toLowerCase(), saved: r => num(r.ts)
+  p20: r => (r.p20 === '' || r.p20 == null) ? '' : num(r.p20),
+  p40: r => (r.p40 === '' || r.p40 == null) ? '' : num(r.p40),
+  air: r => (r.air === '' || r.air == null) ? '' : num(r.air),
+  date: r => r.etd ? etdNum(r) : '', tt: r => (r.tt === '' || r.tt == null) ? '' : num(r.tt),
+  fd: r => (r.fd === '' || r.fd == null) ? '' : num(r.fd),
+  source: r => (r.source || '').toLowerCase(), saved: r => num(r.ts) || ''
 };
+const skEmpty = v => v === '' || v === null || v === undefined;
 function cmpBy(k, d) {
   const f = SK[k] || SK.lane;
   return (a, b) => {
     const x = f(a), y = f(b);
+    /* 空值永远沉底，0 是有效值 */
+    if (skEmpty(x) && skEmpty(y)) return 0;
+    if (skEmpty(x)) return 1;
+    if (skEmpty(y)) return -1;
     if (typeof x === 'string' || typeof y === 'string') {
       const s = String(x).localeCompare(String(y));
       return s ? s * d : 0;
     }
-    if (!x && !y) return 0;
-    if (!x) return 1;
-    if (!y) return -1;
     return (x - y) * d;
   };
 }
@@ -1158,13 +1205,13 @@ function drawLib() {
   let h = grp
     ? '<colgroup><col style="width:3%"><col style="width:16%"><col style="width:10%"><col style="width:10%"><col style="width:7%"><col style="width:19%"><col style="width:5%"><col style="width:5%"><col style="width:15%"><col style="width:10%"></colgroup>'
     : '<colgroup><col style="width:3%"><col style="width:19%"><col style="width:11%"><col style="width:8%"><col style="width:8%"><col style="width:6%"><col style="width:16%"><col style="width:5%"><col style="width:5%"><col style="width:9%"><col style="width:10%"></colgroup>';
-  h += '<thead><tr><th class="cb"><input type="checkbox" id="rateAll" title="Select all"></th>';
+  h += '<thead><tr><th class="cb"><label><input type="checkbox" id="rateAll" title="Select all" aria-label="Select all rates"></label></th>';
   if (!grp) h += thOf(st, 'lane', 'Lane');
   h += thOf(st, 'carrier', 'Carrier') + thOf(st, 'p20', '20GP', 'n') + thOf(st, 'p40', '40HQ', 'n') + thOf(st, 'air', 'Air', 'n') +
     thOf(st, 'date', 'Date') + thOf(st, 'tt', 'TT', 'n') + thOf(st, 'fd', 'Free', 'n') + thOf(st, 'source', 'Source') + '<th></th></tr></thead><tbody>';
 
   if (!rows.length) {
-    h += '<tr><td colspan="11"><div class="empty">No rates yet</div></td></tr>';
+    h += '<tr><td colspan="11"><div class="empty">' + (S.rates.length ? 'No rates match this filter' : 'No rates yet') + '</div></td></tr>';
   } else if (grp) {
     const keys = [];
     rows.forEach(r => { const k = r.pol + '…' + r.pod; if (keys.indexOf(k) < 0) keys.push(k); });
@@ -1202,16 +1249,16 @@ function libRow(r, grp, best) {
     const dd = num(r.p40) - num(r.prev40);
     d40 = '<span class="dl ' + (dd > 0 ? 'up' : 'dn') + '" title="prev $' + fmt(r.prev40) + '">' + (dd > 0 ? '↑' : '↓') + '</span>';
   }
-  let h = '<tr' + (RATE_SEL.has(r.id) ? ' class="on"' : '') + ' data-rrow="' + r.id + '"><td class="cb"><input type="checkbox" data-rpick="' + r.id + '"' + (RATE_SEL.has(r.id) ? ' checked' : '') + '></td>';
-  if (!grp) h += '<td>' + esc(r.pol) + ' → ' + esc(r.pod) + '</td>';
-  h += '<td class="car"' + (r.note ? ' title="' + esc(r.note) + '"' : '') + '>' + esc(r.carrier || '—') + '</td>';
+  let h = '<tr' + (RATE_SEL.has(r.id) ? ' class="on"' : '') + ' data-rrow="' + r.id + '"><td class="cb"><label><input type="checkbox" data-rpick="' + r.id + '"' + (RATE_SEL.has(r.id) ? ' checked' : '') + ' aria-label="Select ' + esc(r.carrier || 'rate') + ' ' + esc(r.pol) + ' → ' + esc(r.pod) + '"></label></td>';
+  if (!grp) h += '<td title="' + esc(r.pol + ' → ' + r.pod) + '">' + esc(r.pol) + ' → ' + esc(r.pod) + '</td>';
+  h += '<td class="car" title="' + esc(r.carrier || '—') + (r.note ? ' · ' + esc(r.note) : '') + '">' + esc(r.carrier || '—') + '</td>';
   h += '<td class="n">' + (r.p20 !== '' ? '$' + fmt(r.p20) : '—') + '</td>';
   h += '<td class="n' + (isBest ? ' best-n' : '') + '">' + (r.p40 !== '' ? '$' + fmt(r.p40) + d40 : '—') + '</td>' + '<td class="n">' + (r.air ? '$' + fmt(r.air) : '—') + '</td>';
   h += '<td>' + (r.etd ? (r.etdMode === 'VALID' ? 'Valid ' : 'ETD ') + esc(r.etd) : '—') + flagOf(r) + '</td>';
-  h += '<td class="n">' + (r.tt ? r.tt + 'd' : '—') + '</td>';
-  h += '<td class="n">' + (r.fd ? r.fd + 'd' : '—') + '</td>';
-  h += '<td class="sub">' + esc(r.source || '') + (r.ts ? ' · ' + dstr(r.ts) : '') + '</td>';
-  h += '<td><span class="rowacts"><button class="btn link" data-edit="' + r.id + '">Edit</button><button class="btn link" data-del="' + r.id + '">Delete</button></span></td></tr>';
+  h += '<td class="n">' + (dv(r.tt) ? dv(r.tt) + 'd' : '—') + '</td>';
+  h += '<td class="n">' + (dv(r.fd) ? dv(r.fd) + 'd' : '—') + '</td>';
+  h += '<td class="sub" title="' + esc(r.source || '') + '">' + esc(r.source || '') + (r.ts ? ' · ' + dstr(r.ts) : '') + '</td>';
+  h += '<td><span class="rowacts"><button class="btn link" data-edit="' + r.id + '" aria-label="Edit ' + esc(r.carrier || '') + ' ' + esc(r.pol) + ' → ' + esc(r.pod) + '">Edit</button><button class="btn link" data-del="' + r.id + '" aria-label="Delete ' + esc(r.carrier || '') + ' ' + esc(r.pol) + ' → ' + esc(r.pod) + '">Delete</button></span></td></tr>';
   return h;
 }
 function paintRateSel() {
@@ -1288,11 +1335,12 @@ $('#libTable').addEventListener('click', e => {
   }
 });
 ['#fq', '#fpol', '#fpod', '#fcar', '#fgrp'].forEach(s => {
+  const el = $(s);
   const clear = () => { RATE_SEL.clear(); };
-  $(s).addEventListener('input', clear);
-  $(s).addEventListener('change', clear);
-  $(s).addEventListener('input', drawLib);
-  $(s).addEventListener('change', drawLib);
+  const typing = el.tagName === 'INPUT' && el.type !== 'checkbox';
+  const later = debounce(drawLib, 180);
+  el.addEventListener('input', () => { clear(); if (typing) later(); else drawLib(); });
+  el.addEventListener('change', () => { clear(); drawLib(); });
 });
 $('#fReset').onclick = () => {
   ['#fq', '#fpol', '#fpod', '#fcar'].forEach(s => { $(s).value = ''; });
@@ -1318,10 +1366,12 @@ function qItems() {
 function blockOf(it) {
   const L = [it.r.carrier || '—'];
   const pr = [it.s20, it.s40].filter(x => x !== '').map(x => fmt(x));
-  if (pr.length) L.push(curSym(it.r.curr) + pr.join('/')); if (it.air) L.push((pr.length ? 'Air ' + curSym(it.r.curr) : curSym(it.r.curr)) + fmt(it.air) + '/KG');
-  if (it.r.etd) L.push((it.r.etdMode === 'VALID' ? 'Valid ' : 'ETD ') + it.r.etd);
-  if (it.r.tt) L.push('TT ' + it.r.tt + ' days');
-  if (it.r.fd) L.push(it.r.fd + ' free days');
+  if (pr.length) L.push(curSym(it.r.curr) + pr.join('/'));
+  if (it.air) L.push('Air ' + curSym(it.r.curr) + fmt(it.air) + '/KG');
+  if (it.r.etd && !badDate(it.r.etd)) L.push((it.r.etdMode === 'VALID' ? 'Valid ' : 'ETD ') + it.r.etd);
+  const ttv = dv(it.r.tt), fdv = dv(it.r.fd);
+  if (ttv) L.push('TT ' + ttv + ' days');
+  if (fdv) L.push(fdv + ' free days');
   if ($('#qNote').checked && it.r.note) L.push(it.r.note);
   return L.join('\n');
 }
@@ -1341,7 +1391,17 @@ function buildText(items) {
   }).join('\n\n');
 }
 let QDIRTY = false;
+let QSAVED = false;
+function quoteChanged() {
+  if (!QSAVED) return;
+  QSAVED = false;
+  const b = $('#btnSaveQuote');
+  if (b) { b.disabled = false; b.textContent = 'Save quote'; }
+}
 function syncDirty() { const b = $('#btnReset'); if (b) b.hidden = !QDIRTY; }
+['#out', '#qCust', '#qMkVal', '#qMkType', '#qRound'].forEach(s => {
+  const el = $(s); if (el) el.addEventListener('input', quoteChanged);
+});
 function fitOut() {
   const box = $('#out');
   if (!box || !box.offsetParent) return;
@@ -1351,6 +1411,7 @@ function fitOut() {
   box.style.overflowY = h > 620 ? 'auto' : 'hidden';
 }
 function drawOut(force) {
+  quoteChanged();
   const items = qItems();
   const txt = items.length ? buildText(items) : '';
   const box = $('#out');
@@ -1358,7 +1419,7 @@ function drawOut(force) {
   fitOut();
   syncDirty();
   $('#picked').innerHTML = items.length
-    ? items.map(it => '<span class="tag"><b>' + esc(it.r.carrier || '—') + '</b><span class="tp">' + (it.s20 !== '' || it.s40 !== '' ? '$' + fmt(it.s20) + '/' + fmt(it.s40) : (it.air ? '$' + fmt(it.air) + '/KG' : '—')) + '</span><button data-un="' + it.r.id + '">×</button></span>').join('')
+    ? items.map(it => '<span class="tag"><b>' + esc(it.r.carrier || '—') + '</b><span class="tp">' + (it.s20 !== '' || it.s40 !== '' ? '$' + fmt(it.s20) + '/' + fmt(it.s40) : (it.air ? '$' + fmt(it.air) + '/KG' : '—')) + '</span><button data-un="' + it.r.id + '" aria-label="Remove ' + esc(it.r.carrier || 'this lane') + '">×</button></span>').join('')
     : '';
   drawHint();
   return box ? box.value : txt;
@@ -1403,17 +1464,17 @@ function drawPick() {
     '<thead><tr><th></th>' + thOf(st, 'lane', 'Lane') + thOf(st, 'carrier', 'Carrier') + thOf(st, 'p20', '20GP', 'n') +
     thOf(st, 'p40', '40HQ', 'n') + thOf(st, 'air', 'Air', 'n') + thOf(st, 'date', 'Date') + thOf(st, 'tt', 'TT', 'n') +
     thOf(st, 'fd', 'Free', 'n') + '</tr></thead><tbody>';
-  if (!rows.length) h += '<tr><td colspan="9"><div class="empty">No rates yet</div></td></tr>';
+  if (!rows.length) h += '<tr><td colspan="9"><div class="empty">' + (S.rates.length ? 'No rates match this filter' : 'No rates yet') + '</div></td></tr>';
   rows.forEach(r => {
     const on = QSEL.indexOf(r.id) >= 0;
-    h += '<tr><td class="pick"><input type="checkbox" data-pick="' + r.id + '"' + (on ? ' checked' : '') + '></td>' +
-      '<td>' + esc(r.pol) + ' → ' + esc(r.pod) + '</td>' +
-      '<td class="car">' + esc(r.carrier || '—') + '</td>' +
+    h += '<tr><td class="pick"><label><input type="checkbox" data-pick="' + r.id + '"' + (on ? ' checked' : '') + ' aria-label="Pick ' + esc(r.carrier || '') + ' ' + esc(r.pol) + ' → ' + esc(r.pod) + '"></label></td>' +
+      '<td title="' + esc(r.pol + ' → ' + r.pod) + '">' + esc(r.pol) + ' → ' + esc(r.pod) + '</td>' +
+      '<td class="car" title="' + esc(r.carrier || '—') + '">' + esc(r.carrier || '—') + '</td>' +
       '<td class="n">' + (r.p20 !== '' ? '$' + fmt(mk(r.p20)) : '—') + '</td>' +
       '<td class="n">' + (r.p40 !== '' ? '$' + fmt(mk(r.p40)) : '—') + '</td>' + '<td class="n">' + (r.air ? '$' + fmt(r.air) : '—') + '</td>' +
       '<td>' + (r.etd ? (r.etdMode === 'VALID' ? 'Valid ' : 'ETD ') + esc(r.etd) : '—') + flagOf(r) + '</td>' +
-      '<td class="n">' + (r.tt ? r.tt + 'd' : '—') + '</td>' +
-      '<td class="n">' + (r.fd ? r.fd + 'd' : '—') + '</td></tr>';
+      '<td class="n">' + (dv(r.tt) ? dv(r.tt) + 'd' : '—') + '</td>' +
+      '<td class="n">' + (dv(r.fd) ? dv(r.fd) + 'd' : '—') + '</td></tr>';
   });
   $('#pickTable').innerHTML = h + '</tbody>';
 }
@@ -1451,7 +1512,14 @@ function drawMentSel() {
     el.classList.toggle('on', i === MENT.idx);
     const l = MENT.list[i];
     el.classList.toggle('pk', !!(l && MENT.picked.has(l.id)));
+    if (MENT.list[i]) el.setAttribute('aria-selected', MENT.picked.has(MENT.list[i].id) ? 'true' : 'false');
   });
+  const box = $('#out');
+  if (box) {
+    box.setAttribute('aria-expanded', 'true');
+    if (MENT.list[MENT.idx]) box.setAttribute('aria-activedescendant', 'mi_' + MENT.idx);
+    else box.removeAttribute('aria-activedescendant');
+  }
   let f = $('#ments .mf');
   if (!MENT.picked.size) { if (f) f.remove(); return; }
   if (!f) { f = document.createElement('div'); f.className = 'mf'; $('#ments').appendChild(f); }
@@ -1470,7 +1538,7 @@ function openMent(tok) {
   MENT.tok = tok; MENT.list = list; MENT.idx = 0;
   const box = $('#ments');
   if (list.length) {
-    box.innerHTML = list.map((l, i) => '<div class="mi' + (i === 0 ? ' on' : '') + '" data-mi="' + i + '"><b>' + esc(l.label || 'Local charges') + '</b><span class="mtag">' + esc(scopeLabel(l)) + '</span></div>').join('');
+    box.innerHTML = list.map((l, i) => '<div class="mi' + (i === 0 ? ' on' : '') + '" id="mi_' + i + '" role="option" aria-selected="false" data-mi="' + i + '"><b>' + esc(l.label || 'Local charges') + '</b><span class="mtag">' + esc(scopeLabel(l)) + '</span></div>').join('');
   } else {
     box.innerHTML = S.locals.length
       ? '<div class="mi">No match</div>'
@@ -1481,7 +1549,11 @@ function openMent(tok) {
   box.classList.remove('up');
   if (box.getBoundingClientRect().bottom > window.innerHeight - 8) box.classList.add('up');
 }
-function closeMent() { const box = $('#ments'); if (box) box.hidden = true; MENT.open = false; MENT.tok = null; MENT.picked.clear(); }
+function closeMent() {
+  const box = $('#ments'); if (box) box.hidden = true;
+  const o = $('#out'); if (o) { o.setAttribute('aria-expanded', 'false'); o.removeAttribute('aria-activedescendant'); }
+  MENT.open = false; MENT.tok = null; MENT.picked.clear();
+}
 function insertLocal(l) { insertLocals([l]); }
 function insertLocals(list) {
   const tok = MENT.tok; if (!tok || !list.length) return;
@@ -1764,7 +1836,12 @@ $('#picked').addEventListener('click', e => {
   QSEL = QSEL.filter(x => x !== b.dataset.un);
   drawPick(); drawOut();
 });
-['#qSearch', '#qPol', '#qPod'].forEach(s => $(s).addEventListener('input', drawPick));
+['#qSearch', '#qPol', '#qPod'].forEach(s => {
+  const el = $(s);
+  const later = debounce(drawPick, 160);
+  el.addEventListener('input', () => { if (el.tagName === 'INPUT') later(); else drawPick(); });
+  el.addEventListener('change', drawPick);
+});
 ['#qMkType', '#qMkVal', '#qRound', '#qLane', '#qNote'].forEach(s => {
   $(s).addEventListener('input', () => { drawPick(); drawOut(); });
   $(s).addEventListener('change', () => { drawPick(); drawOut(); });
@@ -1812,11 +1889,20 @@ $('#btnCopy').onclick = () => {
 $('#btnSaveQuote').onclick = () => {
   const items = qItems();
   if (!items.length) { toast('Pick a rate first'); return; }
+  const text = $('#out').value, cust = $('#qCust').value.trim();
+  const top = S.quotes[0];
+  if (top && (top.text || '') === text && (top.cust || '') === cust && Date.now() - (top.ts || 0) < 3000) {
+    toast('Already saved');
+    return;
+  }
   S.quotes.unshift({
-    id: uid(), cust: $('#qCust').value.trim(), ts: Date.now(), text: $('#out').value,
+    id: uid(), cust: cust, ts: Date.now(), text: text,
     items: items.map(it => ({ rateId: it.r.id, carrier: it.r.carrier, pol: it.r.pol, pod: it.r.pod, p20: it.s20, p40: it.s40, air: it.air }))
   });
   save(); toast('Quote saved'); drawRec(); drawHint();
+  QSAVED = true;
+  const b = $('#btnSaveQuote');
+  b.disabled = true; b.textContent = 'Saved';
 };
 </script>
 <script>
@@ -1852,16 +1938,16 @@ function drawRec() {
   const list = term ? all.filter(q => recHay(q).indexOf(term) >= 0) : all;
   const show = list.slice(0, RECN);
   let k = '<colgroup><col style="width:4%"><col style="width:14%"><col style="width:16%"><col style="width:19%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:19%"></colgroup>' +
-    '<thead><tr><th class="cb"><input type="checkbox" id="recAll" title="Select all"></th><th>Date</th><th>Customer</th><th>Lane</th><th>Carrier</th><th class="n">20GP</th><th class="n">40HQ</th><th></th></tr></thead><tbody>';
+    '<thead><tr><th class="cb"><label><input type="checkbox" id="recAll" title="Select all" aria-label="Select all quotes"></label></th><th>Date</th><th>Customer</th><th>Lane</th><th>Carrier</th><th class="n">20GP</th><th class="n">40HQ</th><th></th></tr></thead><tbody>';
   if (!list.length) k += '<tr><td colspan="8"><div class="empty">' + (all.length ? 'No match' : 'No quotes yet') + '</div></td></tr>';
   show.forEach(q => {
     const lanes = uniq(q.items.map(i => i.pol + ' → ' + i.pod)).join(' / ');
     const cars = q.items.map(i => i.carrier).join(' / ');
-    k += '<tr' + (RECSEL.has(q.id) ? ' class="on"' : '') + ' data-qrow="' + q.id + '"><td class="cb"><input type="checkbox" data-pick="' + q.id + '"' + (RECSEL.has(q.id) ? ' checked' : '') + '></td>' +
+    k += '<tr' + (RECSEL.has(q.id) ? ' class="on"' : '') + ' data-qrow="' + q.id + '"><td class="cb"><label><input type="checkbox" data-pick="' + q.id + '"' + (RECSEL.has(q.id) ? ' checked' : '') + ' aria-label="Select quote ' + esc(q.cust || '') + ' ' + esc(tstamp(q.ts)) + '"></label></td>' +
       '<td class="mono">' + tstamp(q.ts) + '</td>' +
-      '<td class="car">' + esc(q.cust || '—') + '</td>' +
-      '<td>' + esc(lanes) + '</td>' +
-      '<td class="sub">' + esc(cars) + '</td>' +
+      '<td class="car" title="' + esc(q.cust || '') + '">' + esc(q.cust || '—') + '</td>' +
+      '<td title="' + esc(lanes) + '">' + esc(lanes) + '</td>' +
+      '<td class="sub" title="' + esc(cars) + '">' + esc(cars) + '</td>' +
       '<td class="n">' + rng(q.items.map(i => i.p20)) + '</td>' +
       '<td class="n">' + rng(q.items.map(i => i.p40)) + '</td>' +
       '<td><span class="rowacts"><button class="btn link" data-view="' + q.id + '">View</button>' +
@@ -1897,11 +1983,12 @@ $('#custTable').addEventListener('click', e => {
   S.customers = S.customers.filter(c => c.id !== b.dataset.rmc);
   save(); drawRec(); toast('Deleted');
 });
+const drawRecLater = debounce(drawRec, 180);
 $('#recSearch').addEventListener('input', e => {
   RECQ = e.target.value;
   RECN = RECSTEP;
   RECSEL.clear();
-  drawRec();
+  drawRecLater();
 });
 function askDeleteQuotes(ids, all) {
   if (!ids.length) return;
@@ -2129,25 +2216,32 @@ if (document.visibilityState) {
 }
 $('#btnImport').onclick = () => $('#fileIn').click();
 
-/* CSV 解析（引号 / 逗号 / 换行都能扛） */
-function parseCSV(txt) {
+/* CSV 解析（引号 / 逗号 / 分号 / 换行都能扛） */
+let CSV_OPEN = false;
+function parseCSV(txt, delim) {
+  const d = delim || ',';
   const rows = []; let row = [], cell = '', q = false;
+  CSV_OPEN = false;
   for (let i = 0; i < txt.length; i++) {
     const c = txt[i];
     if (q) {
       if (c === '"') { if (txt[i + 1] === '"') { cell += '"'; i++; } else q = false; }
       else cell += c;
     } else if (c === '"') q = true;
-    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === d) { row.push(cell); cell = ''; }
     else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
     else if (c !== '\r') cell += c;
   }
+  CSV_OPEN = q;
   if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
   return rows.filter(r => r.some(x => String(x).trim() !== ''));
 }
 const digits = v => String(v === null || v === undefined ? '' : v).replace(/[^0-9.\-]/g, '');
 function csvToRates(txt) {
-  const rows = parseCSV(txt);
+  const firstLine = String(txt).split(/\r?\n/)[0] || '';
+  const delim = firstLine.split(';').length > firstLine.split(',').length ? ';' : ',';
+  const rows = parseCSV(txt, delim);
+  if (CSV_OPEN) throw new Error('unclosed quote');
   if (rows.length < 2) return [];
   const head = rows[0].map(s => String(s).toLowerCase().replace(/[^a-z0-9]/g, ''));
   const at = names => { for (let i = 0; i < names.length; i++) { const j = head.indexOf(names[i]); if (j >= 0) return j; } return -1; };
@@ -2185,7 +2279,9 @@ function mergeIn(o) {
   const idx = new Map(), ids = new Set();
   S.rates.forEach(r => { idx.set(rateKey(r), r); ids.add(r.id); });
   (Array.isArray(o.rates) ? o.rates : []).forEach(r => {
-    if (!r || typeof r !== 'object') return;
+    if (!r || typeof r !== 'object') { skip++; return; }
+    /* 没有价格的记录不入库 */
+    if (!String(r.p20 || '').trim() && !String(r.p40 || '').trim() && !String(r.air || '').trim()) { skip++; return; }
     const k = rateKey(r), ex = idx.get(k);
     if (!ex) {
       const nr = Object.assign({}, r);
@@ -2245,8 +2341,11 @@ $('#fileIn').onchange = e => {
       if (n.add) bits.push('+' + n.add);
       if (n.upd) bits.push(n.upd + ' updated');
       if (n.qAdd) bits.push('+' + n.qAdd + ' quotes');
+      if (n.skip) bits.push(n.skip + ' skipped');
       toast(bits.length ? 'Merged ' + bits.join(' · ') : 'Nothing new · ' + n.skip + ' skipped');
-    } catch (err) { toast('Invalid file'); }
+    } catch (err) {
+      toast(err && /quote/i.test(err.message || '') ? 'CSV has an unclosed quote — fix it and retry' : 'Invalid file');
+    }
   };
   fr.readAsText(f);
   e.target.value = '';
