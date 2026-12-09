@@ -35,6 +35,23 @@ TT 43 days
 
 One carrier per block, blocks separated by a blank line. `Valid 12.20` replaces the ETD line when the rate is quoted as a validity window. When more than one lane is selected, a `Shenzhen - Los Angeles` header is added above each lane.
 
+The text box is editable. Type over the generated block, add a line, drop a carrier — whatever you send is what you get. If you then change the selection or the markup, `Regenerate` appears next to the buttons and rewrites the block from the current picks.
+
+## Local charges
+
+Origin and destination charges are yours, not the carrier's, so they live in their own little store: **Quote → Local charges**.
+
+Each entry has a label, a scope (`Origin` or `Destination`) and free text in whatever format you send. `{pol}`, `{pod}` and `{date}` are filled in when the block is inserted.
+
+In the quote box, type `@` to insert one — same as calling a tool:
+
+- `@` lists everything
+- `@o` / `@d` narrows to origin or destination
+- `@ningbo` matches on the label
+- `↑` `↓` to choose, `Enter` or `Tab` to insert, `Esc` to dismiss
+
+The block drops in at the caret, separated by a blank line, and stays editable afterwards.
+
 ## Views
 
 | View | What it's for |

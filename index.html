@@ -184,6 +184,26 @@ td .sub,.sub{font-size:var(--fs-12);color:var(--ink-3)}
   min-height:200px;color:var(--ink);
 }
 .out .ph{color:var(--ink-3);font-size:var(--fs-12);font-family:var(--sans)}
+textarea.out{display:block;width:100%;resize:none;outline:none;white-space:pre;overflow:hidden}
+textarea.out:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,113,227,.16)}
+textarea.out::placeholder{color:var(--ink-3);font-family:var(--sans);font-size:var(--fs-12)}
+.outwrap{position:relative}
+.ments{position:absolute;left:var(--s5);top:calc(100% + 6px);min-width:268px;max-width:min(520px,82%);max-height:232px;overflow:auto;background:var(--surface);border:1px solid var(--line-2);border-radius:12px;box-shadow:0 18px 44px rgba(0,0,0,.16);padding:5px;z-index:25}
+.ments[hidden]{display:none}
+.mi{display:flex;align-items:baseline;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:var(--fs-12);color:var(--ink)}
+.mi:hover,.mi.on{background:var(--surface-2)}
+.mi b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mi .mtag{font-size:var(--fs-11);color:var(--ink-3);margin-left:auto;white-space:nowrap}
+.mi.add{color:var(--accent)}
+.lrow{display:flex;gap:var(--s2);align-items:flex-start;padding:var(--s2) 0;border-bottom:1px solid var(--line)}
+.lrow:last-child{border-bottom:0}
+.lrow .lmain{flex:1;min-width:0}
+.lrow .lt{font-size:var(--fs-12);font-weight:500}
+.lrow .lb{font-family:var(--mono);font-size:var(--fs-11);color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lrow .la{display:flex;gap:var(--s1);opacity:.55;transition:opacity .1s ease}
+.lrow:hover .la,.lrow:focus-within .la{opacity:1}
+.hint{font-size:var(--fs-11);color:var(--ink-3);margin:0 0 var(--s3)}
+.hint code{font-family:var(--mono);background:var(--surface-2);padding:1px 4px;border-radius:4px;color:var(--ink-2)}
 .picked{display:flex;flex-wrap:wrap;gap:var(--s1);margin:var(--s1) 0 0}
 .tag{background:var(--surface);border:1px solid var(--line-2);border-radius:980px;padding:1px 10px;font-size:var(--fs-12);color:var(--ink-2);display:inline-flex;gap:6px;align-items:center;height:24px}
 .tag b{font-weight:500;color:var(--ink)}
@@ -332,11 +352,16 @@ td input.cell:focus,td select.cell:focus{border-color:var(--accent);background:v
   <div class="sec-head">
     <h2>Quote text</h2>
     <div class="row">
+      <button class="btn link" id="btnReset" hidden>Regenerate</button>
+      <button class="btn link" id="btnLocal">Local charges</button>
       <button class="btn" id="btnCopy">Copy</button>
       <button class="btn primary" id="btnSaveQuote">Save quote</button>
     </div>
   </div>
-  <pre class="out" id="out"><span class="ph">Nothing selected</span></pre>
+  <div class="outwrap">
+    <textarea class="out" id="out" spellcheck="false" placeholder="Nothing selected"></textarea>
+    <div class="ments" id="ments" hidden></div>
+  </div>
   <div class="note-line" id="lastq"></div>
 </section>
 
@@ -409,8 +434,8 @@ function toast(msg) {
 
 /* ---------- 数据 ---------- */
 const KEY = 'quote_desk_v2';
-let S = { rates: [], customers: [], quotes: [] };
-try { const raw = localStorage.getItem(KEY); if (raw) { const o = JSON.parse(raw); S = { rates: o.rates || [], customers: o.customers || [], quotes: o.quotes || [] }; } } catch (e) {}
+let S = { rates: [], customers: [], quotes: [], locals: [] };
+try { const raw = localStorage.getItem(KEY); if (raw) { const o = JSON.parse(raw); S = { rates: o.rates || [], customers: o.customers || [], quotes: o.quotes || [], locals: o.locals || [] }; } } catch (e) {}
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Storage write failed — export a backup'); }
   if (window.__saveHook) window.__saveHook();
@@ -1053,15 +1078,28 @@ function buildText(items) {
     return showLane ? portEN(l.pol) + ' - ' + portEN(l.pod) + '\n\n' + body : body;
   }).join('\n\n');
 }
-function drawOut() {
+let QDIRTY = false;
+function syncDirty() { const b = $('#btnReset'); if (b) b.hidden = !QDIRTY; }
+function fitOut() {
+  const box = $('#out');
+  if (!box || !box.offsetParent) return;
+  box.style.height = 'auto';
+  const h = box.scrollHeight + 2;
+  box.style.height = Math.min(h, 620) + 'px';
+  box.style.overflowY = h > 620 ? 'auto' : 'hidden';
+}
+function drawOut(force) {
   const items = qItems();
   const txt = items.length ? buildText(items) : '';
-  $('#out').innerHTML = txt ? esc(txt) : '<span class="ph">Nothing selected</span>';
+  const box = $('#out');
+  if (box && (!QDIRTY || force)) box.value = txt;
+  fitOut();
+  syncDirty();
   $('#picked').innerHTML = items.length
     ? items.map(it => '<span class="tag"><b>' + esc(it.r.carrier || '—') + '</b><span class="tp">' + (it.s20 !== '' || it.s40 !== '' ? '$' + fmt(it.s20) + '/' + fmt(it.s40) : (it.air ? '$' + fmt(it.air) + '/KG' : '—')) + '</span><button data-un="' + it.r.id + '">×</button></span>').join('')
     : '';
   drawHint();
-  return txt;
+  return box ? box.value : txt;
 }
 /* 客户上次报的什么价，附一行，防止自己把自己砍了 */
 function drawHint() {
@@ -1122,6 +1160,142 @@ function drawQuote() {
   if (!QINIT) { QINIT = true; if (!QSEL.length) autoPick(); }
   drawPick(); drawOut();
 }
+/* ---------- @本地费用 ---------- */
+const scopeLabel = l => (l.scope === 'destination' ? 'Destination' : 'Origin');
+const renderLocal = (l, pol, pod) => {
+  const d = new Date();
+  return String(l.body || '')
+    .replace(/\{pol\}/gi, pol || '')
+    .replace(/\{pod\}/gi, pod || '')
+    .replace(/\{date\}/gi, p2(d.getMonth() + 1) + '.' + p2(d.getDate()));
+};
+function matchLocals(word) {
+  const q = (word || '').toLowerCase();
+  if (!q) return S.locals.slice();
+  if (q === 'o' || q === 'ori') return S.locals.filter(l => l.scope !== 'destination');
+  if (q === 'd' || q === 'des') return S.locals.filter(l => l.scope === 'destination');
+  return S.locals.filter(l => (scopeLabel(l) + ' ' + (l.label || '') + ' ' + (l.port || '')).toLowerCase().indexOf(q) >= 0);
+}
+const MENT = { open: false, list: [], idx: 0, tok: null };
+function mentionToken() {
+  const box = $('#out');
+  const before = box.value.slice(0, box.selectionStart);
+  const m = before.match(/(?:^|[^\w@])@([A-Za-z]*)$/);
+  return m ? { start: before.length - m[1].length - 1, word: m[1] } : null;
+}
+function drawMentSel() { $$('#ments .mi').forEach((el, i) => el.classList.toggle('on', i === MENT.idx)); }
+function openMent(tok) {
+  const list = matchLocals(tok.word);
+  MENT.tok = tok; MENT.list = list; MENT.idx = 0;
+  const box = $('#ments');
+  box.innerHTML = list.length
+    ? list.map((l, i) => '<div class="mi' + (i === 0 ? ' on' : '') + '" data-mi="' + i + '"><b>' + esc(l.label || 'Local charges') + '</b><span class="mtag">' + scopeLabel(l) + '</span></div>').join('')
+    : '<div class="mi add" data-mnew="1">No local charges yet — add one</div>';
+  box.hidden = false; MENT.open = true;
+}
+function closeMent() { const box = $('#ments'); if (box) box.hidden = true; MENT.open = false; MENT.tok = null; }
+function insertLocal(l) {
+  const tok = MENT.tok; if (!tok) return;
+  const items = qItems();
+  const pol = items[0] ? items[0].r.pol : '', pod = items[0] ? items[0].r.pod : '';
+  const body = renderLocal(l, pol, pod).replace(/\s+$/, '');
+  const box = $('#out'), v = box.value, pos = box.selectionStart;
+  const before = v.slice(0, tok.start), after = v.slice(pos);
+  const sep = before && !/\n\n$/.test(before) ? (/\n$/.test(before) ? '\n' : '\n\n') : '';
+  const ins = sep + body + '\n';
+  box.value = before + ins + after;
+  const caret = before.length + ins.length;
+  box.setSelectionRange(caret, caret);
+  QDIRTY = true; syncDirty(); fitOut(); closeMent(); box.focus();
+}
+$('#out').addEventListener('input', () => {
+  QDIRTY = true; syncDirty(); fitOut();
+  const tok = mentionToken();
+  if (tok) openMent(tok); else closeMent();
+});
+$('#out').addEventListener('keydown', e => {
+  if (!MENT.open) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeMent(); return; }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (!MENT.list.length) return;
+    e.preventDefault();
+    MENT.idx = (MENT.idx + (e.key === 'ArrowDown' ? 1 : MENT.list.length - 1)) % MENT.list.length;
+    drawMentSel(); return;
+  }
+  if ((e.key === 'Enter' || e.key === 'Tab') && MENT.list.length) { e.preventDefault(); insertLocal(MENT.list[MENT.idx]); }
+});
+$('#ments').addEventListener('mousedown', e => e.preventDefault());
+$('#ments').addEventListener('click', e => {
+  const b = e.target.closest('[data-mi]');
+  if (b) { insertLocal(MENT.list[+b.dataset.mi]); return; }
+  if (e.target.closest('[data-mnew]')) { closeMent(); openLocals(); }
+});
+$('#out').addEventListener('blur', () => setTimeout(closeMent, 130));
+$('#out').addEventListener('click', () => closeMent());
+
+/* ---------- 本地费用标准 ---------- */
+let LEDIT = null;
+function localRowHTML(l) {
+  const one = String(l.body || '').split('\n').filter(x => x.trim()).slice(0, 2).join(' / ');
+  return '<div class="lrow"><div class="lmain"><div class="lt">' + esc(l.label || 'Local charges') +
+    ' <span class="flag">' + scopeLabel(l) + '</span></div><div class="lb">' + esc(one) + '</div></div>' +
+    '<span class="la"><button class="btn link" data-ledit="' + l.id + '">Edit</button><button class="btn link" data-ldel="' + l.id + '">Delete</button></span></div>';
+}
+function rerenderLocals() {
+  const box = $('#llist'); if (!box) return;
+  box.innerHTML = S.locals.length ? S.locals.map(localRowHTML).join('') : '<div class="empty">No local charges yet</div>';
+}
+$('#modal').addEventListener('click', e => {
+  if (!$('#llist')) return;
+  const m = $('#modal'), q = s => m.querySelector(s);
+  const ed = e.target.closest('[data-ledit]'), dl = e.target.closest('[data-ldel]');
+  if (ed) {
+    const l = S.locals.find(x => x.id === ed.dataset.ledit); if (!l) return;
+    LEDIT = l.id;
+    q('#l_label').value = l.label || '';
+    q('#l_scope').value = l.scope === 'destination' ? 'destination' : 'origin';
+    q('#l_body').value = l.body || '';
+    q('#l_add').textContent = 'Update';
+    q('#l_label').focus();
+  }
+  if (dl) {
+    S.locals = S.locals.filter(x => x.id !== dl.dataset.ldel);
+    if (LEDIT === dl.dataset.ldel) { LEDIT = null; q('#l_add').textContent = 'Add'; }
+    save(); rerenderLocals();
+  }
+});
+function openLocals() {
+  LEDIT = null;
+  const body = '<p class="hint">Type <code>@</code> in Quote text to insert one. <code>{pol}</code> <code>{pod}</code> <code>{date}</code> get filled in.</p>' +
+    '<div id="llist">' + (S.locals.length ? S.locals.map(localRowHTML).join('') : '<div class="empty">No local charges yet</div>') + '</div>' +
+    '<div class="mgrid mt" style="grid-template-columns:1fr 150px">' +
+      '<label class="fld"><span>Label</span><input id="l_label" placeholder="Shenzhen origin local"></label>' +
+      '<label class="fld"><span>Scope</span><select id="l_scope"><option value="origin">Origin</option><option value="destination">Destination</option></select></label>' +
+    '</div>' +
+    '<label class="fld mt"><span>Text</span><textarea id="l_body" rows="4" placeholder="LOCAL CHARGES AT ORIGIN&#10;THC CNY 850/20GP · 1250/40HQ&#10;DOC CNY 300/BL"></textarea></label>' +
+    '<div class="mt"><button class="btn sm" id="l_add">Add</button></div>';
+  modal('Local charges', body, 'Done', () => {});
+  const m = $('#modal');
+  const cancel = m.querySelector('[data-c]'); if (cancel) cancel.hidden = true;
+  const q = s => m.querySelector(s);
+  q('#l_add').onclick = () => {
+    const label = q('#l_label').value.trim();
+    const scope = q('#l_scope').value;
+    const text = q('#l_body').value.replace(/\s+$/, '');
+    if (!text) { toast('Write the charge text first'); return; }
+    if (LEDIT) {
+      const ex = S.locals.find(x => x.id === LEDIT);
+      if (ex) Object.assign(ex, { label: label || 'Local charges', scope: scope, body: text, ts: Date.now() });
+      LEDIT = null; q('#l_add').textContent = 'Add';
+    } else {
+      S.locals.push({ id: uid(), label: label || (scope === 'destination' ? 'Destination local' : 'Origin local'), scope: scope, body: text, ts: Date.now() });
+    }
+    save(); rerenderLocals(); q('#l_label').value = ''; q('#l_body').value = '';
+  };
+}
+$('#btnLocal').onclick = openLocals;
+$('#btnReset').onclick = () => { QDIRTY = false; drawOut(true); };
+
 bindSort($('#pickTable'), SORTS.pick, drawPick);
 $('#pickTable').addEventListener('change', e => {
   const c = e.target.closest('[data-pick]');
@@ -1183,7 +1357,7 @@ $('#qRemember').onclick = () => {
 };
 $('#btnCopy').onclick = () => {
   const txt = drawOut();
-  if (!txt) { toast('Pick a rate first'); return; }
+  if (!txt.trim()) { toast('Nothing to copy'); return; }
   const done = () => toast('Copied');
   if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(done).catch(fb);
   else fb();
@@ -1199,7 +1373,7 @@ $('#btnSaveQuote').onclick = () => {
   const items = qItems();
   if (!items.length) { toast('Pick a rate first'); return; }
   S.quotes.unshift({
-    id: uid(), cust: $('#qCust').value.trim(), ts: Date.now(), text: buildText(items),
+    id: uid(), cust: $('#qCust').value.trim(), ts: Date.now(), text: $('#out').value,
     items: items.map(it => ({ rateId: it.r.id, carrier: it.r.carrier, pol: it.r.pol, pod: it.r.pod, p20: it.s20, p40: it.s40, air: it.air }))
   });
   save(); toast('Quote saved'); drawRec(); drawHint();
@@ -1509,7 +1683,15 @@ function mergeIn(o) {
     if (qids.has(q.id) || qsig.has(sig)) return;
     qids.add(q.id); qsig.add(sig); S.quotes.push(q); qAdd++;
   });
-  return { add, upd, skip, cAdd, qAdd };
+  let lAdd = 0;
+  (Array.isArray(o.locals) ? o.locals : []).forEach(l => {
+    if (!l || !l.body) return;
+    const k = (l.scope || 'origin') + '¦' + (l.label || '');
+    const ex = S.locals.find(x => ((x.scope || 'origin') + '¦' + (x.label || '')) === k);
+    if (!ex) { S.locals.push(Object.assign({ id: uid() }, l)); lAdd++; }
+    else if (num(l.ts) > num(ex.ts)) Object.assign(ex, l, { id: ex.id });
+  });
+  return { add, upd, skip, cAdd, qAdd, lAdd };
 }
 $('#fileIn').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
