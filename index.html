@@ -224,10 +224,13 @@ textarea.out::placeholder{color:var(--ink-3);font-family:var(--sans);font-size:v
 .selbar b{font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums}
 .btn.danger{background:var(--danger);color:#fff;border-color:transparent}
 .btn.danger:hover{background:#b80012;color:#fff}
+.btn.tint{border-color:rgba(215,0,21,.22);background:transparent;color:var(--danger)}
+.btn.tint:hover{background:rgba(215,0,21,.06);border-color:rgba(215,0,21,.34);color:var(--danger)}
+#rateExpired{margin-left:auto}
+#rateExpired .n{opacity:.55;margin-left:6px;font-variant-numeric:tabular-nums}
+.bar .count{margin-left:var(--s2)}
 .cb{width:28px;padding-left:6px!important;padding-right:0!important}
 .cb input{accent-color:var(--accent);width:14px;height:14px;margin:0;cursor:pointer;vertical-align:middle}
-.clearbtn{font-size:var(--fs-11);color:var(--ink-3);background:none;border:0;padding:0 0 0 var(--s3);cursor:pointer;font-family:inherit}
-.clearbtn:hover{color:var(--danger)}
 .lform{margin-top:var(--s4);border-top:1px solid var(--line);padding-top:var(--s4)}
 .lform[hidden]{display:none}
 .hint{font-size:var(--fs-11);color:var(--ink-3);margin:0 0 var(--s3)}
@@ -344,7 +347,7 @@ td input.cell:focus,td select.cell:focus{border-color:var(--accent);background:v
     <select id="fcar" class="w110"></select>
     <label class="chk"><input type="checkbox" id="fgrp" checked>Group by lane</label>
     <button class="btn quiet sm" id="fReset">Reset</button>
-    <button class="clearbtn" id="rateExpired" hidden>Select expired</button>
+    <button class="btn sm tint" id="rateExpired" hidden title="Select every expired or sailed rate in this filter">Select expired</button>
     <span class="count" id="libN"></span>
   </div>
   <div class="selbar" id="rateSel" hidden><span><b id="rateSelN">0</b> selected</span>
@@ -401,7 +404,7 @@ td input.cell:focus,td select.cell:focus{border-color:var(--accent);background:v
   <div class="sec-head"><h2>Customer markups</h2></div>
   <div class="tbl"><table id="custTable"></table></div>
   <div class="sec-head"><h2>Quote history</h2></div>
-  <div class="rbar"><input id="recSearch" class="rsearch" placeholder="Search customer, lane, carrier, text"><span class="rcount" id="recCount"></span><button class="clearbtn" id="recClearAll">Clear all</button></div>
+  <div class="rbar"><input id="recSearch" class="rsearch" placeholder="Search customer, lane, carrier, text"><span class="rcount" id="recCount"></span><button class="btn sm" id="recClearAll">Clear all</button></div>
   <div class="selbar" id="recSel" hidden><span><b id="recSelN">0</b> selected</span>
     <button class="btn link" id="recSelDel">Delete</button><button class="btn link" id="recSelClear">Clear</button></div>
   <div class="tbl"><table id="recTable"></table></div>
@@ -1686,7 +1689,7 @@ function drawRec() {
   const term = RECQ.trim().toLowerCase();
   const list = term ? all.filter(q => recHay(q).indexOf(term) >= 0) : all;
   const show = list.slice(0, RECN);
-  let k = '<colgroup><col style="width:4%"><col style="width:10%"><col style="width:16%"><col style="width:21%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:21%"></colgroup>' +
+  let k = '<colgroup><col style="width:4%"><col style="width:14%"><col style="width:16%"><col style="width:19%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:19%"></colgroup>' +
     '<thead><tr><th class="cb"><input type="checkbox" id="recAll" title="Select all"></th><th>Date</th><th>Customer</th><th>Lane</th><th>Carrier</th><th class="n">20GP</th><th class="n">40HQ</th><th></th></tr></thead><tbody>';
   if (!list.length) k += '<tr><td colspan="8"><div class="empty">' + (all.length ? 'No match' : 'No quotes yet') + '</div></td></tr>';
   show.forEach(q => {
