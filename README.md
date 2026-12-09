@@ -50,7 +50,7 @@ One carrier per block, blocks separated by a blank line. `Valid 12.20` replaces 
 
 ## Details worth knowing
 
-- **Saving is automatic.** Every change — a pasted rate, a markup edit, a saved quote — is written to `localStorage` immediately, and a quiet `Saved 12:04` appears in the header. There is no save button.
+- **Saving is automatic.** Every change — a pasted rate, a markup edit, a saved quote — is written to `localStorage` immediately, with no save button and no save status in the way.
 - **Auto-save to a file.** Export → *Auto-save to file…* picks a JSON file once. From then on every change is written to that file on disk (debounced, ~1s), so your rate book exists outside the browser. Chrome and Edge only; the browser re-asks for permission once per session.
 - **Sorting.** Click any column header. Numeric columns sort by value, empty cells always sink to the bottom, dates default to newest first.
 - **Export.** CSV for Excel (one row per rate, UTF-8 BOM so Excel opens it cleanly) or JSON for a full backup including customers and quote history.
