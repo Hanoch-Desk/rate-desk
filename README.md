@@ -79,6 +79,7 @@ Charges grow into a long list, so the manager has a search field and a scrolling
 - **Export.** CSV for Excel (one row per rate, UTF-8 BOM so Excel opens it cleanly) or JSON for a full backup including customers and quote history. Cells starting with `= + - @` get a leading apostrophe so a pasted note can never turn into an Excel formula.
 - **Import.** Accepts `.json` and `.csv`, and **merges — it never overwrites the file in the app**. Rates dedupe on carrier + lane + currency, newer timestamps win, older ones are skipped; fields the imported row leaves empty keep the value already stored, rows with no price at all are skipped and counted. Semicolon CSVs are read too, and a CSV with an unclosed quote is reported instead of half-imported. Importing the same file twice adds nothing.
 - **Bad dates are caught.** `ETD 13.45` is not saved as a date — the field turns red in the preview, the value is dropped, and the quote simply omits the ETD line.
+- **Suggestions without a dropdown.** Start typing a customer (or a POL / POD / source on Entry) and a short list appears under the field. `↑` `↓` to move, `Enter` to take the first or highlighted one, `Esc` to dismiss — no arrow on the field, and the browser's own autofill list is turned off.
 - **Keyboard.** `Ctrl/Cmd + Enter` saves on Entry and copies on Quote. `Esc` closes the dialog. `Enter` on the paste preview jumps to the same column of the next row.
 
 ## Data

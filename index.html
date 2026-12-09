@@ -90,7 +90,7 @@ main{max-width:1060px;margin:0 auto;padding:var(--s5) var(--s4) 96px}
 /* ---------- 控件 ---------- */
 .bar{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:flex-end;margin-bottom:var(--s3)}
 .bar.tight{margin-bottom:0}
-.fld{display:flex;flex-direction:column;gap:2px;min-width:0}
+.fld{display:flex;flex-direction:column;gap:2px;min-width:0;position:relative}
 .fld.mt{margin-top:var(--s3)}
 .fld>span{font-size:var(--fs-11);color:var(--ink-3)}
 .inline{display:flex;gap:var(--s1);align-items:center}
@@ -213,6 +213,11 @@ textarea.out::placeholder{color:var(--ink-3);font-family:var(--sans);font-size:v
 .mf{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px;padding:7px 8px;border-top:1px solid var(--line);background:var(--surface);font-size:var(--fs-11);color:var(--ink-3)}
 .mf .btn.link{color:var(--accent);text-decoration:none;font-weight:500}
 .mi.add{color:var(--accent)}
+/* 输入候选 */
+.sug{position:absolute;left:0;top:calc(100% + 6px);min-width:100%;max-width:320px;max-height:224px;overflow:auto;background:var(--surface);border:1px solid var(--line-2);border-radius:10px;box-shadow:0 14px 34px rgba(0,0,0,.14);padding:4px;z-index:70}
+.sug[hidden]{display:none}
+.sug .sg{padding:7px 9px;border-radius:7px;cursor:pointer;font-size:var(--fs-12);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sug .sg.on,.sug .sg:hover{background:var(--surface-2)}
 .lbar{display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s2)}
 .lbar .lsearch{flex:1;height:30px;font-size:var(--fs-12)}
 .lbar .r{display:flex;gap:var(--s1)}
@@ -446,6 +451,79 @@ const uid = () => {
   return Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 8);
 };
 const debounce = (fn, ms) => { let t; return function () { const a = arguments, c = this; clearTimeout(t); t = setTimeout(() => fn.apply(c, a), ms); }; };
+/* 输入框候选：边打边列，↑↓ 选，Enter 取，Esc 关。不显示常驻箭头 */
+let SUG_N = 0;
+function suggester(input, getList, onPick) {
+  if (!input) return;
+  const wrap = input.closest('.fld') || input.parentNode;
+  const n = ++SUG_N;
+  const box = document.createElement('div');
+  box.className = 'sug'; box.hidden = true; box.setAttribute('role', 'listbox');
+  wrap.appendChild(box);
+  input.setAttribute('autocomplete', 'off');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-expanded', 'false');
+  let items = [], idx = -1, open = false, mute = false;
+  const render = () => {
+    box.innerHTML = items.map((v, i) => '<div class="sg' + (i === idx ? ' on' : '') + '" role="option" id="sg' + n + '_' + i + '" data-sg="' + i + '">' + esc(v) + '</div>').join('');
+    if (idx >= 0) input.setAttribute('aria-activedescendant', 'sg' + n + '_' + idx);
+    else input.removeAttribute('aria-activedescendant');
+  };
+  const close = () => {
+    if (!open) return;
+    open = false; box.hidden = true; items = []; idx = -1;
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+  };
+  const pick = v => {
+    input.value = v;
+    mute = true;
+    close();
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    if (onPick) onPick(v);
+  };
+  const openList = () => {
+    if (mute) { mute = false; close(); return; }
+    const q = String(input.value || '').trim().toLowerCase();
+    if (!q) { close(); return; }
+    const seen = new Set(), exact = [], pre = [], mid = [];
+    (getList() || []).forEach(x => {
+      const s = String(x == null ? '' : x).trim();
+      const l = s.toLowerCase();
+      if (!s || seen.has(l)) return;
+      seen.add(l);
+      if (l === q) exact.push(s); else if (l.indexOf(q) === 0) pre.push(s); else if (l.indexOf(q) > 0) mid.push(s);
+    });
+    items = exact.concat(pre, mid).slice(0, 8);
+    if (!items.length) { close(); return; }
+    idx = -1; open = true; render(); box.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+  };
+  input.addEventListener('input', openList);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { if (open) { e.preventDefault(); close(); } return; }
+    if (e.key === 'ArrowDown') {
+      if (!open) { openList(); if (open) e.preventDefault(); return; }
+      e.preventDefault(); idx = (idx + 1) % items.length; render(); return;
+    }
+    if (e.key === 'ArrowUp') {
+      if (!open) return;
+      e.preventDefault(); idx = (idx - 1 + items.length) % items.length; render(); return;
+    }
+    if (e.key === 'Enter') {
+      if (open) { e.preventDefault(); pick(idx >= 0 ? items[idx] : items[0]); }
+      return;
+    }
+    if (e.key === 'Tab' && open && idx >= 0) { pick(items[idx]); return; }
+    if (e.key === 'Tab') close();
+  });
+  input.addEventListener('blur', () => setTimeout(close, 120));
+  box.addEventListener('mousedown', e => e.preventDefault());
+  box.addEventListener('click', e => {
+    const it = e.target.closest('[data-sg]');
+    if (it) pick(items[+it.dataset.sg]);
+  });
+}
 const num = v => { const n = parseFloat(String(v).replace(/[^\d.\-]/g, '')); return isNaN(n) ? 0 : n; };
 const dv = v => String(v == null ? '' : v).replace(/[^\d.]/g, '');
 const fmt = n => {
@@ -1039,6 +1117,10 @@ function applyBar() {
 }
 const applyBarSoon = debounce(applyBar, 120);
 ['#bPol', '#bPod', '#bSrc'].forEach(s => $(s).addEventListener('input', applyBarSoon));
+/* 港口/来源也给候选：↑↓ 选，Enter 取 */
+suggester($('#bPol'), () => S.rates.map(r => r.pol).concat(PORTS.map(p => p[1])));
+suggester($('#bPod'), () => S.rates.map(r => r.pod).concat(PORTS.map(p => p[1])));
+suggester($('#bSrc'), () => S.rates.map(r => r.source));
 /* 粘完即识别；手打/改字也识别，400ms 防抖 */
 $('#paste').addEventListener('paste', () => setTimeout(() => parseNow(true), 40));
 const autoParse = debounce(() => {
@@ -1874,6 +1956,8 @@ $('#qCust').addEventListener('input', () => {
   }
   drawPick(); drawOut();
 });
+/* 客户名候选：打字即列，Enter 取第一个，↑↓ 浏览 */
+suggester($('#qCust'), () => S.customers.map(c => c.name));
 $('#lastq').addEventListener('click', e => {
   const b = e.target.closest('[data-lastq]');
   if (!b) return;
