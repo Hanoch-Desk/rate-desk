@@ -18,8 +18,8 @@ Rate Desk keeps one record per **carrier × lane × currency**, and lets you pic
 
 - **Paste to parse.** Drop any carrier message into the box. Carriers, ports, 20GP/40HQ, air rate (`$9.4/KG`), ETD or validity, transit time and free days are all picked out. No "Parse" click needed — parsing fires on paste.
 - **Tag a row as a local charge.** The parsed table has a `Scope` column. Type `Origin`, `OWS`, whatever it is, and that row is written into Local charges as `carrier: "USD 550/1100"`; change the price or clear the tag and the entry follows.
-- **One row per lane.** Re-entering the same carrier + lane + currency updates that row instead of duplicating it, and keeps the previous 40HQ price so you get a `↓` / `↑` marker.
-- **Stale rates are visible.** `Expired` when the validity date has passed, `Sailed` when the ETD is behind you.
+- **One row per lane.** Re-entering the same carrier + lane + currency updates that row instead of duplicating it, and keeps the previous 40HQ price so you get a `↓` / `↑` marker. Tick boxes for batch delete, header box for everything currently filtered.
+- **Stale rates are visible.** A red `Expired` chip when the validity date has passed, a grey `Sailed` chip when the ETD is behind you. _Select expired_ in the toolbar ticks every stale row in the current filter in one click, and the ticked rows go in a single confirmed delete.
 - **Markup per customer.** Fixed per box or percentage, remembered per customer name, applied to container prices only (air stays as quoted).
 - **Clean output.** The quote block format below, sorted by 40HQ price, blank line between carriers.
 - **History.** Every saved quote is kept, with a "use last quote" line so you don't undercut yourself on a repeat enquiry. The list is searchable — customer, lane, carrier, date or any word in the quote text — and only the newest 30 rows are drawn, with _Show 30 more_ for the rest, so a few thousand quotes never turn into one endless page. Ticking rows (or the header box, which takes everything the search matched) and pressing **Delete** clears a batch; **Clear all** sits at the right of the search bar for a clean slate.

@@ -220,6 +220,7 @@ textarea.out::placeholder{color:var(--ink-3);font-family:var(--sans);font-size:v
 .morecell{text-align:center;padding:8px 0}
 .morecell .btn{height:28px;font-size:var(--fs-12);padding:0 12px}
 .selbar{display:flex;align-items:center;gap:var(--s2);font-size:var(--fs-12);color:var(--ink-2);padding:0 0 var(--s2)}
+.selbar[hidden]{display:none}
 .selbar b{font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums}
 .btn.danger{background:var(--danger);color:#fff;border-color:transparent}
 .btn.danger:hover{background:#b80012;color:#fff}
@@ -241,8 +242,8 @@ tbody tr:hover .rowacts,tbody tr:focus-within .rowacts{opacity:1;pointer-events:
 .tag button:hover{color:var(--danger)}
 
 /* 状态 */
-.flag{font-size:var(--fs-11);margin-left:6px;white-space:nowrap;color:var(--ink-3)}
-.flag.warn{color:var(--danger)}
+.flag{display:inline-block;font-size:10px;line-height:16px;padding:0 7px;border-radius:999px;margin-left:6px;white-space:nowrap;background:var(--surface-2);color:var(--ink-2);vertical-align:1px}
+.flag.warn{background:rgba(215,0,21,.09);color:var(--danger)}
 .dl{font-size:var(--fs-11);margin-left:2px}
 .dl.up{color:var(--danger)}
 .dl.dn{color:var(--accent)}
@@ -343,8 +344,11 @@ td input.cell:focus,td select.cell:focus{border-color:var(--accent);background:v
     <select id="fcar" class="w110"></select>
     <label class="chk"><input type="checkbox" id="fgrp" checked>Group by lane</label>
     <button class="btn quiet sm" id="fReset">Reset</button>
+    <button class="clearbtn" id="rateExpired" hidden>Select expired</button>
     <span class="count" id="libN"></span>
   </div>
+  <div class="selbar" id="rateSel" hidden><span><b id="rateSelN">0</b> selected</span>
+    <button class="btn link" id="rateSelDel">Delete</button><button class="btn link" id="rateSelClear">Clear</button></div>
   <div class="tbl"><table id="libTable"></table></div>
 </section>
 
@@ -1034,25 +1038,27 @@ function filtered() {
   }).sort((a, b) => (a.pol + a.pod).localeCompare(b.pol + b.pod) || (num(a.p40 || a.p20) || 1e9) - (num(b.p40 || b.p20) || 1e9));
 }
 
+let RATE_SEL = new Set();
 function drawLib() {
   fillSel($('#fpol'), uniq(S.rates.map(r => r.pol)), 'All POL');
   fillSel($('#fpod'), uniq(S.rates.map(r => r.pod)), 'All POD');
   fillSel($('#fcar'), uniq(S.rates.map(r => r.carrier)), 'All carriers');
+  [...RATE_SEL].forEach(id => { if (!S.rates.some(r => r.id === id)) RATE_SEL.delete(id); });
   const rows = sortRows(filtered(), SORTS.lib);
   $('#libN').textContent = rows.length + ' / ' + S.rates.length;
   const grp = $('#fgrp').checked;
   const st = SORTS.lib;
 
   let h = grp
-    ? '<colgroup><col style="width:19%"><col style="width:10%"><col style="width:10%"><col style="width:8%"><col style="width:15%"><col style="width:6%"><col style="width:6%"><col style="width:16%"><col style="width:10%"></colgroup>'
-    : '<colgroup><col style="width:14%"><col style="width:14%"><col style="width:8%"><col style="width:8%"><col style="width:7%"><col style="width:13%"><col style="width:6%"><col style="width:6%"><col style="width:13%"><col style="width:11%"></colgroup>';
-  h += '<thead><tr>';
+    ? '<colgroup><col style="width:3%"><col style="width:16%"><col style="width:10%"><col style="width:10%"><col style="width:7%"><col style="width:19%"><col style="width:5%"><col style="width:5%"><col style="width:15%"><col style="width:10%"></colgroup>'
+    : '<colgroup><col style="width:3%"><col style="width:19%"><col style="width:11%"><col style="width:8%"><col style="width:8%"><col style="width:6%"><col style="width:16%"><col style="width:5%"><col style="width:5%"><col style="width:9%"><col style="width:10%"></colgroup>';
+  h += '<thead><tr><th class="cb"><input type="checkbox" id="rateAll" title="Select all"></th>';
   if (!grp) h += thOf(st, 'lane', 'Lane');
   h += thOf(st, 'carrier', 'Carrier') + thOf(st, 'p20', '20GP', 'n') + thOf(st, 'p40', '40HQ', 'n') + thOf(st, 'air', 'Air', 'n') +
     thOf(st, 'date', 'Date') + thOf(st, 'tt', 'TT', 'n') + thOf(st, 'fd', 'Free', 'n') + thOf(st, 'source', 'Source') + '<th></th></tr></thead><tbody>';
 
   if (!rows.length) {
-    h += '<tr><td colspan="10"><div class="empty">No rates yet</div></td></tr>';
+    h += '<tr><td colspan="11"><div class="empty">No rates yet</div></td></tr>';
   } else if (grp) {
     const keys = [];
     rows.forEach(r => { const k = r.pol + '…' + r.pod; if (keys.indexOf(k) < 0) keys.push(k); });
@@ -1060,7 +1066,7 @@ function drawLib() {
       const g = rows.filter(r => r.pol + '…' + r.pod === k);
       let best = null;
       g.forEach(r => { const v = num(r.p40 || r.p20); if (v && (!best || v < best)) best = v; });
-      h += '<tr class="grp"><td colspan="9"><div class="grp-in"><span>' + esc(g[0].pol) + ' → ' + esc(g[0].pod) + '</span>' +
+      h += '<tr class="grp"><td colspan="10"><div class="grp-in"><span>' + esc(g[0].pol) + ' → ' + esc(g[0].pod) + '</span>' +
         '<span><b>' + g.length + '</b>' + (g.length === 1 ? ' carrier' : ' carriers') + (best ? ' · lowest <span class="best mono">$' + fmt(best) + '</span>' : '') + '</span></div></td></tr>';
       sortRows(g, st).forEach(r => { h += libRow(r, true, best); });
     });
@@ -1069,6 +1075,18 @@ function drawLib() {
   }
   h += '</tbody>';
   $('#libTable').innerHTML = h;
+
+  const pick = rows.filter(r => RATE_SEL.has(r.id)).length;
+  const hall = $('#rateAll');
+  if (hall) {
+    hall.disabled = !rows.length;
+    hall.checked = pick > 0 && pick === rows.length;
+    hall.indeterminate = pick > 0 && pick < rows.length;
+  }
+  const bar = $('#rateSel');
+  if (bar) { bar.hidden = !RATE_SEL.size; const n = $('#rateSelN'); if (n) n.textContent = RATE_SEL.size; }
+  const ex = $('#rateExpired');
+  if (ex) ex.hidden = !rows.some(r => staleOf(r));
 }
 function libRow(r, grp, best) {
   const mine = num(r.p40 || r.p20 || r.air);
@@ -1078,7 +1096,7 @@ function libRow(r, grp, best) {
     const dd = num(r.p40) - num(r.prev40);
     d40 = '<span class="dl ' + (dd > 0 ? 'up' : 'dn') + '" title="prev $' + fmt(r.prev40) + '">' + (dd > 0 ? '↑' : '↓') + '</span>';
   }
-  let h = '<tr>';
+  let h = '<tr><td class="cb"><input type="checkbox" data-rpick="' + r.id + '"' + (RATE_SEL.has(r.id) ? ' checked' : '') + '></td>';
   if (!grp) h += '<td>' + esc(r.pol) + ' → ' + esc(r.pod) + '</td>';
   h += '<td class="car"' + (r.note ? ' title="' + esc(r.note) + '"' : '') + '>' + esc(r.carrier || '—') + '</td>';
   h += '<td class="n">' + (r.p20 !== '' ? '$' + fmt(r.p20) : '—') + '</td>';
@@ -1090,6 +1108,35 @@ function libRow(r, grp, best) {
   h += '<td><span class="rowacts"><button class="btn link" data-edit="' + r.id + '">Edit</button><button class="btn link" data-del="' + r.id + '">Delete</button></span></td></tr>';
   return h;
 }
+$('#libTable').addEventListener('change', e => {
+  if (e.target.id === 'rateAll') {
+    const rows = filtered();
+    if (e.target.checked) rows.forEach(r => RATE_SEL.add(r.id)); else rows.forEach(r => RATE_SEL.delete(r.id));
+    drawLib(); return;
+  }
+  const p = e.target.closest('[data-rpick]');
+  if (!p) return;
+  if (e.target.checked) RATE_SEL.add(p.dataset.rpick); else RATE_SEL.delete(p.dataset.rpick);
+  drawLib();
+});
+function askDeleteRates(ids) {
+  if (!ids.length) return;
+  const n = ids.length;
+  modal(n === 1 ? 'Delete 1 rate' : 'Delete ' + n + ' rates',
+    '<p class="mtxt">' + (n === 1 ? 'This rate' : 'These ' + n + ' rates') + ' will be removed. Saved quotes keep their text.</p>',
+    'Delete', () => {
+      const set = new Set(ids);
+      S.rates = S.rates.filter(r => !set.has(r.id));
+      RATE_SEL.clear(); save(); drawLib(); toast('Deleted ' + n);
+    });
+  const k = $('#modal [data-k]'); if (k) k.classList.add('danger');
+}
+$('#rateSelDel').onclick = () => askDeleteRates([...RATE_SEL]);
+$('#rateSelClear').onclick = () => { RATE_SEL.clear(); drawLib(); };
+$('#rateExpired').onclick = () => {
+  filtered().forEach(r => { if (staleOf(r)) RATE_SEL.add(r.id); });
+  drawLib();
+};
 $('#libTable').addEventListener('click', e => {
   const ed = e.target.closest('[data-edit]'), dl = e.target.closest('[data-del]');
   if (ed) {
@@ -1111,12 +1158,15 @@ $('#libTable').addEventListener('click', e => {
   }
 });
 ['#fq', '#fpol', '#fpod', '#fcar', '#fgrp'].forEach(s => {
+  const clear = () => { RATE_SEL.clear(); };
+  $(s).addEventListener('input', clear);
+  $(s).addEventListener('change', clear);
   $(s).addEventListener('input', drawLib);
   $(s).addEventListener('change', drawLib);
 });
 $('#fReset').onclick = () => {
   ['#fq', '#fpol', '#fpod', '#fcar'].forEach(s => { $(s).value = ''; });
-  $('#fgrp').checked = true; SORTS.lib = { k: '', d: 1 }; drawLib();
+  $('#fgrp').checked = true; SORTS.lib = { k: '', d: 1 }; RATE_SEL.clear(); drawLib();
 };
 bindSort($('#libTable'), SORTS.lib, drawLib);
 </script>
