@@ -218,6 +218,15 @@ textarea.out::placeholder{color:var(--ink-3);font-family:var(--sans);font-size:v
 .rbar .rsearch{flex:1;max-width:340px;height:30px;font-size:var(--fs-12)}
 .rcount{margin-left:auto;font-size:var(--fs-11);color:var(--ink-3);font-variant-numeric:tabular-nums}
 .morecell{text-align:center;padding:8px 0}
+.morecell .btn{height:28px;font-size:var(--fs-12);padding:0 12px}
+.selbar{display:flex;align-items:center;gap:var(--s2);font-size:var(--fs-12);color:var(--ink-2);padding:0 0 var(--s2)}
+.selbar b{font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums}
+.btn.danger{background:var(--danger);color:#fff;border-color:transparent}
+.btn.danger:hover{background:#b80012;color:#fff}
+.cb{width:28px;padding-left:6px!important;padding-right:0!important}
+.cb input{accent-color:var(--accent);width:14px;height:14px;margin:0;cursor:pointer;vertical-align:middle}
+.clearbtn{font-size:var(--fs-11);color:var(--ink-3);background:none;border:0;padding:0 0 0 var(--s3);cursor:pointer;font-family:inherit}
+.clearbtn:hover{color:var(--danger)}
 .lform{margin-top:var(--s4);border-top:1px solid var(--line);padding-top:var(--s4)}
 .lform[hidden]{display:none}
 .hint{font-size:var(--fs-11);color:var(--ink-3);margin:0 0 var(--s3)}
@@ -388,7 +397,9 @@ td input.cell:focus,td select.cell:focus{border-color:var(--accent);background:v
   <div class="sec-head"><h2>Customer markups</h2></div>
   <div class="tbl"><table id="custTable"></table></div>
   <div class="sec-head"><h2>Quote history</h2></div>
-  <div class="rbar"><input id="recSearch" class="rsearch" placeholder="Search customer, lane, carrier, text"><span class="rcount" id="recCount"></span></div>
+  <div class="rbar"><input id="recSearch" class="rsearch" placeholder="Search customer, lane, carrier, text"><span class="rcount" id="recCount"></span><button class="clearbtn" id="recClearAll">Clear all</button></div>
+  <div class="selbar" id="recSel" hidden><span><b id="recSelN">0</b> selected</span>
+    <button class="btn link" id="recSelDel">Delete</button><button class="btn link" id="recSelClear">Clear</button></div>
   <div class="tbl"><table id="recTable"></table></div>
 </section>
 
@@ -1605,7 +1616,7 @@ function tstamp(ts) {
   const d = new Date(ts);
   return p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
 }
-let RECN = 30; const RECSTEP = 30; let RECQ = '';
+let RECN = 30; const RECSTEP = 30; let RECQ = ''; const RECSEL = new Set();
 function drawRec() {
   const cs = S.customers;
   let h = '<colgroup><col style="width:44%"><col style="width:26%"><col style="width:14%"><col style="width:16%"></colgroup>' +
@@ -1620,17 +1631,19 @@ function drawRec() {
   });
   $('#custTable').innerHTML = h + '</tbody>';
 
+  [...RECSEL].forEach(id => { if (!S.quotes.some(q => q.id === id)) RECSEL.delete(id); });
   const all = S.quotes.slice().sort((a, b) => b.ts - a.ts);
   const term = RECQ.trim().toLowerCase();
   const list = term ? all.filter(q => recHay(q).indexOf(term) >= 0) : all;
   const show = list.slice(0, RECN);
-  let k = '<colgroup><col style="width:10%"><col style="width:17%"><col style="width:22%"><col style="width:12%"><col style="width:10%"><col style="width:10%"><col style="width:19%"></colgroup>' +
-    '<thead><tr><th>Date</th><th>Customer</th><th>Lane</th><th>Carrier</th><th class="n">20GP</th><th class="n">40HQ</th><th></th></tr></thead><tbody>';
-  if (!list.length) k += '<tr><td colspan="7"><div class="empty">' + (all.length ? 'No match' : 'No quotes yet') + '</div></td></tr>';
+  let k = '<colgroup><col style="width:4%"><col style="width:10%"><col style="width:16%"><col style="width:21%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:21%"></colgroup>' +
+    '<thead><tr><th class="cb"><input type="checkbox" id="recAll" title="Select all"></th><th>Date</th><th>Customer</th><th>Lane</th><th>Carrier</th><th class="n">20GP</th><th class="n">40HQ</th><th></th></tr></thead><tbody>';
+  if (!list.length) k += '<tr><td colspan="8"><div class="empty">' + (all.length ? 'No match' : 'No quotes yet') + '</div></td></tr>';
   show.forEach(q => {
     const lanes = uniq(q.items.map(i => i.pol + ' → ' + i.pod)).join(' / ');
     const cars = q.items.map(i => i.carrier).join(' / ');
-    k += '<tr><td class="mono">' + tstamp(q.ts) + '</td>' +
+    k += '<tr><td class="cb"><input type="checkbox" data-pick="' + q.id + '"' + (RECSEL.has(q.id) ? ' checked' : '') + '></td>' +
+      '<td class="mono">' + tstamp(q.ts) + '</td>' +
       '<td class="car">' + esc(q.cust || '—') + '</td>' +
       '<td>' + esc(lanes) + '</td>' +
       '<td class="sub">' + esc(cars) + '</td>' +
@@ -1641,12 +1654,22 @@ function drawRec() {
       '<button class="btn link" data-dq="' + q.id + '">Delete</button></span></td></tr>';
   });
   if (list.length > show.length) {
-    k += '<tr><td colspan="7" class="morecell"><button class="btn sm" id="recMore">Show ' +
+    k += '<tr><td colspan="8" class="morecell"><button class="btn sm" id="recMore">Show ' +
       Math.min(RECSTEP, list.length - show.length) + ' more</button></td></tr>';
   }
   $('#recTable').innerHTML = k + '</tbody>';
   const cnt = $('#recCount');
   if (cnt) cnt.textContent = term ? list.length + ' of ' + all.length : String(all.length);
+  const ca = $('#recClearAll'); if (ca) ca.hidden = !all.length;
+  const pick = list.filter(q => RECSEL.has(q.id)).length;
+  const hall = $('#recAll');
+  if (hall) {
+    hall.disabled = !list.length;
+    hall.checked = pick > 0 && pick === list.length;
+    hall.indeterminate = pick > 0 && pick < list.length;
+  }
+  const bar = $('#recSel');
+  if (bar) { bar.hidden = !RECSEL.size; const n = $('#recSelN'); if (n) n.textContent = RECSEL.size; }
 }
 function recHay(q) {
   return [q.cust || '', q.text || '', tstamp(q.ts)]
@@ -1662,8 +1685,36 @@ $('#custTable').addEventListener('click', e => {
 $('#recSearch').addEventListener('input', e => {
   RECQ = e.target.value;
   RECN = RECSTEP;
+  RECSEL.clear();
   drawRec();
 });
+function askDeleteQuotes(ids, all) {
+  if (!ids.length) return;
+  const n = ids.length;
+  const title = all ? 'Clear all quotes' : (n === 1 ? 'Delete 1 quote' : 'Delete ' + n + ' quotes');
+  modal(title, '<p class="mtxt">' + (n === 1 ? 'This quote' : 'These ' + n + ' quotes') + ' will be removed. This cannot be undone.</p>',
+    all ? 'Clear all' : 'Delete', () => {
+      const set = new Set(ids);
+      S.quotes = S.quotes.filter(q => !set.has(q.id));
+      RECSEL.clear(); save(); drawRec(); toast('Deleted ' + n);
+    });
+  const k = $('#modal [data-k]'); if (k) k.classList.add('danger');
+}
+$('#recTable').addEventListener('change', e => {
+  if (e.target.id === 'recAll') {
+    const term = RECQ.trim().toLowerCase();
+    const list = term ? S.quotes.filter(q => recHay(q).indexOf(term) >= 0) : S.quotes.slice();
+    if (e.target.checked) list.forEach(q => RECSEL.add(q.id)); else list.forEach(q => RECSEL.delete(q.id));
+    drawRec(); return;
+  }
+  const p = e.target.closest('[data-pick]');
+  if (!p) return;
+  if (e.target.checked) RECSEL.add(p.dataset.pick); else RECSEL.delete(p.dataset.pick);
+  drawRec();
+});
+$('#recSelDel').onclick = () => askDeleteQuotes([...RECSEL]);
+$('#recSelClear').onclick = () => { RECSEL.clear(); drawRec(); };
+$('#recClearAll').onclick = () => askDeleteQuotes(S.quotes.map(q => q.id), true);
 $('#recTable').addEventListener('click', e => {
   if (e.target.closest('#recMore')) { RECN += RECSTEP; drawRec(); return; }
   const v = e.target.closest('[data-view]'), re = e.target.closest('[data-re]'), dq = e.target.closest('[data-dq]');
