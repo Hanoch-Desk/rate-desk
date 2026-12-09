@@ -447,6 +447,10 @@ td input.cell.bad{border-color:rgba(215,0,21,.55);background:rgba(215,0,21,.04);
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* 比较用的键：大小写、空格、连字符、句点一律不计，中文原样保留（CMA CGM = CMA-CGM） */
+const normKey = s => String(s == null ? '' : s).toUpperCase().replace(/[^0-9A-Z\u4e00-\u9fa5]/g, '');
+/* 搜索用：标点折成空格，保留词序，方便 "cma cgm" 命中 "CMA-CGM" */
+const flat = s => String(s == null ? '' : s).toLowerCase().replace(/[^0-9a-z\u4e00-\u9fa5]+/g, ' ').trim();
 const uid = () => {
   if (window.crypto && crypto.randomUUID) return crypto.randomUUID().replace(/-/g, '').slice(0, 12);
   return Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 8);
@@ -1178,8 +1182,8 @@ $('#btnSaveRows').onclick = () => {
   let add = 0, upd = 0;
   const ids = [];
   ok.forEach(r => {
-    /* 同船司同航线视为新报价，覆盖旧价，不堆重复行 */
-    const ex = r.carrier ? S.rates.find(x => x.carrier === r.carrier && x.pol === r.pol && x.pod === r.pod && (x.curr || 'USD') === (r.curr || 'USD')) : null;
+    /* 同船司同航线视为新报价，覆盖旧价，不堆重复行（拼写差异按同一家算） */
+    const ex = r.carrier ? S.rates.find(x => normKey(x.carrier) === normKey(r.carrier) && normKey(x.pol) === normKey(r.pol) && normKey(x.pod) === normKey(r.pod) && (x.curr || 'USD').toUpperCase() === (r.curr || 'USD').toUpperCase()) : null;
     if (ex) {
       if (r.p40 !== '' && String(ex.p40) !== String(r.p40)) { ex.prev40 = ex.p40; ex.prev20 = ex.p20; }
       if (r.p20 !== '' && String(ex.p20) !== String(r.p20)) ex.prev20 = ex.p20;
@@ -1282,14 +1286,14 @@ function bindSort(tbl, st, redraw) {
 }
 
 function filtered() {
-  const q = $('#fq').value.trim().toLowerCase();
+  const q = flat($('#fq').value);
   const pol = $('#fpol').value, pod = $('#fpod').value, car = $('#fcar').value;
   return S.rates.filter(r => {
     if (pol && r.pol !== pol) return false;
     if (pod && r.pod !== pod) return false;
     if (car && r.carrier !== car) return false;
     if (q) {
-      const s = [r.carrier, r.pol, r.pod, r.note, r.source, r.etd].join(' ').toLowerCase();
+      const s = flat([r.carrier, r.pol, r.pod, r.note, r.source, r.etd].join(' '));
       if (s.indexOf(q) < 0) return false;
     }
     return true;
@@ -1555,12 +1559,12 @@ function autoPick() {
 function drawPick() {
   fillSel($('#qPol'), uniq(S.rates.map(r => r.pol)), 'All POL');
   fillSel($('#qPod'), uniq(S.rates.map(r => r.pod)), 'All POD');
-  const q = $('#qSearch').value.trim().toLowerCase();
+  const q = flat($('#qSearch').value);
   const pol = $('#qPol').value, pod = $('#qPod').value;
   const rows = sortRows(S.rates.filter(r => {
     if (pol && r.pol !== pol) return false;
     if (pod && r.pod !== pod) return false;
-    if (q && [r.carrier, r.pol, r.pod, r.note].join(' ').toLowerCase().indexOf(q) < 0) return false;
+    if (q && flat([r.carrier, r.pol, r.pod, r.note].join(' ')).indexOf(q) < 0) return false;
     return true;
   }), SORTS.pick);
   const st = SORTS.pick;
@@ -2424,7 +2428,59 @@ function csvToRates(txt) {
 }
 
 /* 导入 = 追加合并，永远不覆盖已有数据 */
-const rateKey = r => [(r.carrier || '').toUpperCase(), r.pol || '', r.pod || '', r.curr || 'USD'].join('¦');
+const rateKey = r => [normKey(r.carrier), normKey(r.pol), normKey(r.pod), (r.curr || 'USD').toUpperCase()].join('¦');
+/* 一次性归并历史里拼法不同的重复行：CMA CGM / CMA-CGM、LOS ANGELES / Los-Angeles */
+function dedupeRates() {
+  const byKey = new Map(), keep = [];
+  let merged = 0;
+  S.rates.forEach(r => {
+    const k = rateKey(r);
+    const ex = byKey.get(k);
+    if (!ex) { byKey.set(k, r); keep.push(r); return; }
+    if (num(r.ts) >= num(ex.ts)) {
+      if (r.p40 !== '' && String(r.p40) !== String(ex.p40)) { ex.prev40 = ex.p40; ex.prev20 = ex.p20; }
+      ['p20', 'p40', 'air', 'etd', 'tt', 'fd', 'note', 'source'].forEach(f => {
+        if (r[f] !== '' && r[f] != null) ex[f] = r[f];
+      });
+      if (r.etd) ex.etdMode = r.etdMode || ex.etdMode;
+      ex.ts = num(r.ts);
+    } else {
+      ['p20', 'p40', 'air', 'etd', 'tt', 'fd', 'note', 'source'].forEach(f => {
+        if ((ex[f] === '' || ex[f] == null) && r[f] !== '' && r[f] != null) ex[f] = r[f];
+      });
+    }
+    merged++;
+  });
+  if (merged) S.rates = keep;
+  /* 船司与港口的写法统一成出现最多的那种，免得下拉和报价里两种拼法并存 */
+  let changed = merged;
+  changed += canonSpell('carrier');
+  changed += canonSpell('pol');
+  changed += canonSpell('pod');
+  return changed;
+}
+function canonSpell(field) {
+  const spell = new Map();
+  S.rates.forEach(r => {
+    const v = r[field], k = normKey(v);
+    if (!k) return;
+    const m = spell.get(k) || new Map();
+    m.set(v, (m.get(v) || 0) + 1);
+    spell.set(k, m);
+  });
+  const best = new Map();
+  spell.forEach((m, k) => {
+    let bn = '', bc = -1;
+    m.forEach((c, n) => { if (c > bc) { bc = c; bn = n; } });
+    best.set(k, bn);
+  });
+  let n = 0;
+  S.rates.forEach(r => {
+    const b = best.get(normKey(r[field]));
+    if (b && r[field] !== b) { r[field] = b; n++; }
+  });
+  return n;
+}
 function mergeIn(o) {
   let add = 0, upd = 0, skip = 0;
   const idx = new Map(), ids = new Set();
@@ -2520,10 +2576,11 @@ syncTop();
 /* ---------- 启动 ---------- */
 (function init() {
   restoreFile();
+  const deduped = dedupeRates();
   try {
     if (!localStorage.getItem(KEY + '_seed') && !S.rates.length) {
       save(); localStorage.setItem(KEY + '_seed', '1');
-    }
+    } else if (deduped) save();
   } catch (e) {}
   go((location.hash || '#in').slice(1));
 })();
