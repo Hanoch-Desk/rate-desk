@@ -78,6 +78,10 @@ p{margin:0}
 .nav a:hover{color:var(--ink)}
 .nav a.on{color:var(--ink);font-weight:500;border-bottom-color:var(--ink)}
 .tools{display:flex;gap:var(--s1)}
+.fhdot{width:6px;height:6px;border-radius:50%;background:var(--accent);align-self:center;flex:none;margin-right:3px;opacity:.9}
+.fhdot[hidden]{display:none}
+.fhdot.w{animation:fhpulse .8s ease-in-out infinite}
+@keyframes fhpulse{0%,100%{opacity:.9}50%{opacity:.2}}
 
 main{max-width:1060px;margin:0 auto;padding:var(--s5) var(--s4) 96px}
 .view{display:none}
@@ -240,6 +244,7 @@ td input.cell:focus,td select.cell:focus{border-color:var(--accent);background:v
       <a href="#rec" data-v="rec">History</a>
     </nav>
     <div class="tools">
+      <span class="fhdot" id="fhDot" hidden></span>
       <div class="expwrap">
         <button class="btn quiet sm" id="btnExport">Export</button>
         <div class="expmenu hidden" id="expMenu">
@@ -1352,10 +1357,11 @@ async function idbSet(k, v) {
   try { const db = await idb(); db.transaction('kv', 'readwrite').objectStore('kv').put(v, k); } catch (e) {}
 }
 function syncAuto() {
-  const a = $('#miAuto'), off = $('#miAutoOff');
+  const a = $('#miAuto'), off = $('#miAutoOff'), dot = $('#fhDot');
   if (!a) return;
   a.hidden = fhOn || !FS_OK;
   off.hidden = !fhOn;
+  if (dot) dot.hidden = !fhOn;
 }
 function queueFileSave() {
   if (!fhOn || !fh) return;
@@ -1365,6 +1371,7 @@ function queueFileSave() {
 async function writeFile() {
   if (!fh || fhBusy) return;
   fhBusy = true;
+  const dot = $('#fhDot'); if (dot) dot.classList.add('w');
   try {
     const w = await fh.createWritable();
     await w.write(JSON.stringify(S, null, 2));
@@ -1372,7 +1379,7 @@ async function writeFile() {
   } catch (e) {
     fh = null; fhOn = false; idbSet('backupFile', null); syncAuto();
     toast('Backup file unavailable — re-link it');
-  } finally { fhBusy = false; }
+  } finally { fhBusy = false; if (dot) dot.classList.remove('w'); }
 }
 async function linkFile() {
   if (!FS_OK) { toast('This browser cannot auto-save to a file'); return; }
