@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.1 — 2026-12-10
+
+- Entry accepts spreadsheet pastes: copy cells from Excel / a web table and paste — TAB-separated columns are detected from the header (`POD POL 20GP 40GP 40HQ CARRIER CLS/ETD T/T LSS VALIDITY REMARK`) and mapped field by field.
+- Merged POD cells carry down; `40HQ` wins over `40GP`; `ETD/12. 3` → `12.03`; `VIA KHOR FAKKAN` / `法坎转` → transshipment port; `10天FREE TIME` → 10 days free; LSS column becomes a charge.
+- `SH` alias added for Shanghai.
+
 ## v0.4.0 — 2026-12-10
 
 Parser rewrite (v2) and Entry table polish.
