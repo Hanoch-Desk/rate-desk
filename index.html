@@ -1312,10 +1312,10 @@ document.addEventListener('keydown', e => {
 /* ---------- 录入 ---------- */
 let PARSED = [];
 const P_COLS = [
-  ['carrier', 'Carrier', 11], ['pol', 'POL', 8], ['pod', 'POD', 9],
-  ['p20', '20GP', 7], ['p40', '40HQ', 7], ['air', 'Air', 6], ['etdMode', 'Type', 7],
-  ['etd', 'Date', 7], ['tt', 'TT', 5], ['fd', 'Free', 5], ['note', 'Note', 14],
-  ['scope', 'Scope', 10]
+  ['carrier', 'Carrier', 9], ['pol', 'POL', 9], ['pod', 'POD', 11],
+  ['p20', '20GP', 6.5], ['p40', '40HQ', 6.5], ['air', 'Air', 4.5], ['etdMode', 'Type', 7],
+  ['etd', 'Date', 10], ['tt', 'TT', 4], ['fd', 'Free', 4], ['note', 'Note', 11],
+  ['scope', 'Scope', 8]
 ];
 const SCOPE_CANON = { origin: 'Origin', destination: 'Destination', ows: 'OWS', demurrage: 'Demurrage', detention: 'Detention', customs: 'Customs' };
 function canonScope(s) { const k = String(s || '').trim(); return SCOPE_CANON[k.toLowerCase()] || k; }
@@ -1374,6 +1374,7 @@ function renderPreview() {
           '" data-i="' + i + '" data-f="' + c[0] + '"' + (c[0] === 'scope' ? ' placeholder="—"' : '') +
           (c[0] === 'etd' && !r.etd && r.cls ? ' placeholder="CLS ' + esc(r.cls) + '"' : '') +
           (c[0] === 'etd' && r.etdBad ? ' title="Not a real date — ignored"' : '') +
+          ((['carrier', 'pol', 'pod', 'note'].indexOf(c[0]) >= 0 && r[c[0]] !== '') ? ' title="' + esc(r[c[0]]) + '"' : '') +
           ' value="' + esc(r[c[0]]) + '"></td>';
       }
     });
