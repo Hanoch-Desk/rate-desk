@@ -137,6 +137,7 @@ input[type=checkbox]{height:16px;width:16px;padding:0;accent-color:var(--accent)
 /* ---------- 表 ---------- */
 .tbl{overflow:auto}
 .tbl.tall{max-height:360px}
+.tbl.win{max-height:min(64vh,620px)}
 table{width:100%;border-collapse:collapse;font-size:var(--fs-13);table-layout:fixed}
 th,td{overflow:hidden;text-overflow:ellipsis}
 th{
@@ -379,7 +380,7 @@ td input.cell.bad{border-color:rgba(215,0,21,.55);background:rgba(215,0,21,.04);
   </div>
   <div class="selbar" id="rateSel" hidden><span><b id="rateSelN">0</b> selected</span>
     <button class="btn link" id="rateSelDel">Delete</button><button class="btn link" id="rateSelClear">Clear</button></div>
-  <div class="tbl"><table id="libTable"></table></div>
+  <div class="tbl win"><table id="libTable"></table></div>
 </section>
 
 <!-- ============ Quote ============ -->
