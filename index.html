@@ -533,7 +533,7 @@ function suggester(input, getList, onPick) {
   });
 }
 const num = v => { const n = parseFloat(String(v).replace(/[^\d.\-]/g, '')); return isNaN(n) ? 0 : n; };
-const dv = v => String(v == null ? '' : v).replace(/[^\d.]/g, '');
+const dv = v => String(v == null ? '' : v).replace(/[^\d.\-]/g, '');
 const fmt = n => {
   if (n === '' || n === null || n === undefined) return '';
   const x = Math.round(num(n) * 100) / 100;
@@ -573,7 +573,7 @@ function etdISO(s) {
   return '';
 }
 function rxState(r) {
-  const iso = etdISO(r && r.etd);
+  const iso = etdISO(r && r.etd) || etdISO(r && r.validTo);
   if (!iso) return null;
   const days = Math.round((new Date(iso + 'T00:00:00') - new Date(todayISO() + 'T00:00:00')) / 86400000);
   return { days: days, over: days < 0, iso: iso, valid: (r && r.etdMode) === 'VALID' };
@@ -585,6 +585,12 @@ function flagOf(r) {
   return s.valid
     ? '<span class="flag warn" title="Expiry passed">Expired</span>'
     : '<span class="flag" title="ETD passed">Sailed</span>';
+}
+/* 没有开船日就显示截关日，别让日期列空着 */
+function dateText(r) {
+  if (r && r.etd) return (r.etdMode === 'VALID' ? 'Valid ' : 'ETD ') + r.etd;
+  if (r && r.cls) return 'CLS ' + r.cls;
+  return '';
 }
 let toastT;
 function toast(msg) {
@@ -657,6 +663,7 @@ const PORTS = [
 ['大连','Dalian','DLC'],['连云港','Lianyungang','LYG'],['太仓','Taicang','TAC'],['南京','Nanjing','NKG'],
 ['武汉','Wuhan','WUH'],['重庆','Chongqing','CKG'],['中山','Zhongshan','ZSN'],['佛山','Foshan','FOS'],
 ['珠海','Zhuhai','ZUH'],['汕头','Shantou','SWA'],['香港','Hong Kong','HKG'],['高雄','Kaohsiung','KHH'],
+['高明','Gaoming','GMG'],
 ['基隆','Keelung','KEL'],['台中','Taichung','TXG'],['台北','Taipei','TPE'],
 ['洛杉矶','Los Angeles','LAX'],['长滩','Long Beach','LGB'],['纽约','New York','NYC'],['诺福克','Norfolk','ORF'],
 ['萨凡纳','Savannah','SAV'],['西雅图','Seattle','SEA'],['塔科马','Tacoma','TCM'],['奥克兰','Oakland','OAK'],
@@ -671,6 +678,7 @@ const PORTS = [
 ['曼谷','Bangkok','BKK'],['马尼拉','Manila','MNL'],['雅加达','Jakarta','JKT'],['巴生','Port Klang','PKG'],
 ['槟城','Penang','PEN'],['科伦坡','Colombo','CMB'],['加尔各答','Kolkata','CCU'],['钦奈','Chennai','MAA'],
 ['杰贝阿里','Jebel Ali','JEA'],['迪拜','Dubai','DXB'],['达曼','Dammam','DMM'],['吉达','Jeddah','JED'],
+['吉大港','Chittagong','CTG'],['法坎','Khor Fakkan','KFK'],
 ['悉尼','Sydney','SYD'],['墨尔本','Melbourne','MEL'],['布里斯班','Brisbane','BNE'],['弗里曼特尔','Fremantle','FRE'],
 ['东京','Tokyo','TYO'],['横滨','Yokohama','YOK'],['神户','Kobe','UKB'],['大阪','Osaka','OSA'],
 ['名古屋','Nagoya','NGO'],['釜山','Busan','PUS'],['仁川','Incheon','INC'],
@@ -695,6 +703,12 @@ PORTS.forEach(p => {
   ALIAS.push({ key: p[0], word: false, obj: p });
   ALIAS.push({ key: p[1].toUpperCase(), word: true, obj: p });
   if (p[2]) ALIAS.push({ key: p[2], word: true, obj: p });
+});
+ALIAS.sort((a, b) => b.key.length - a.key.length);
+/* 补充别名：同一港口的不同写法 */
+[['FAKKAN', 'Khor Fakkan'], ['KHORFAKKAN', 'Khor Fakkan'], ['CHATTOGRAM', 'Chittagong'], ['GAOMING', 'Gaoming'], ['YT', 'Yantian']].forEach(([k, n]) => {
+  const o = PORTS.find(p => p[1] === n);
+  if (o) ALIAS.push({ key: k, word: true, obj: o });
 });
 ALIAS.sort((a, b) => b.key.length - a.key.length);
 const rxEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -725,9 +739,11 @@ const CARRIERS = [
 ['MSC', ['MSC','MEDITERRANEAN','地中海']],
 ['COSCO', ['COSCO','COSCON','中远']],
 ['OOCL', ['OOCL','东方海外']],
+['CUL', ['CUL','CULINES','中联航运','中联']],
+['PIL', ['PIL','PACIFIC INTERNATIONAL','太平船务']],
 ['EVERGREEN', ['EVERGREEN','EMC','长荣']],
 ['ONE', ['ONE','OCEAN NETWORK']],
-['HMM', ['HMM','现代商船']],
+['HMM', ['HMM','现代商船','现代']],
 ['YANG MING', ['YANG MING','YANGMING','YML','阳明']],
 ['HAPAG-LLOYD', ['HAPAG','HPL','HLAG','赫伯罗特']],
 ['ZIM', ['ZIM','以星']],
@@ -762,7 +778,7 @@ function stripCarrier(line, c) {
 }
 </script>
 <script>
-/* ---------- 解析 ---------- */
+/* ---------- 解析 v2 ---------- */
 function normDate(s) {
   s = String(s || '').trim();
   let m = s.match(/^(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})$/);
@@ -773,146 +789,365 @@ function normDate(s) {
 }
 const DATE_V = '(\\d{4}[.\\-\\/]\\d{1,2}[.\\-\\/]\\d{1,2}|\\d{1,2}[.\\-\\/]\\d{1,2}|(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|SEPT|OCT|NOV|DEC)\\.?\\s*\\d{1,2})';
 
-function classify(line) {
-  const r = {};
-  let s = ' ' + line + ' ';
-  let m;
-
-  m = s.match(/(\d{1,2})\s*(?:FREE\s*DAYS?|DAYS?\s*FREE|天\s*免\s*箱?|天\s*FREE)/i);
-  if (m) { r.fd = m[1]; s = s.replace(m[0], ' '); }
-
-  m = s.match(new RegExp('\\bE\\.?T\\.?D\\.?\\b\\s*[:：]?\\s*' + DATE_V, 'i'));
-  if (m) { r.etdMode = 'ETD'; r.etd = normDate(m[1]); s = s.replace(m[0], ' '); }
-
-  if (r.etd === undefined) {
-    m = s.match(new RegExp('(?:VALID\\s*UNTIL|VALID\\s*TO|VALIDITY|VALID|有效期至|有效期|有效至)\\s*[:：]?\\s*' + DATE_V, 'i'));
-    if (m) { r.etdMode = 'VALID'; r.etd = normDate(m[1]); s = s.replace(m[0], ' '); }
-  }
-
-  m = s.match(/\b(?:TT|T\/T|TRANSIT(?:\s*TIME)?)\b\s*[:：]?\s*(\d{1,3})\s*(?:DAYS?|D|天)?/i);
-  if (m) { r.tt = m[1]; s = s.replace(m[0], ' '); }
-
-  m = s.match(/(?:\$|USD\s*)?(\d{1,3}(?:\.\d{1,2})?)\s*\/\s*KG\b/i);
-  if (m) { r.air = num(m[1]); s = s.replace(m[0], ' '); }
-
-  if (r.etd === undefined) {
-    m = s.match(/(?:^|\s)(\d{1,2}[.\-\/]\d{1,2})(?=\s|$)/);
-    if (m) { r.etdMode = 'ETD'; r.etd = normDate(m[1]); s = s.replace(m[0], ' '); }
-  }
-
-  /* 带柜型标签的写法：20GP USD 5800 / 40HQ USD 7100 / 20' 5800 */
-  const MONEY = '(\\d[\\d,]{2,9}(?:\\.\\d{1,2})?)';
-  if (r.p20 === undefined) {
-    m = s.match(new RegExp('\\b20\\s*(?:GP|DV|FT)?\\b[^\\d]{0,12}' + MONEY, 'i'));
-    if (m) { r.p20 = num(m[1]); s = s.replace(m[0], ' '); }
-  }
-  if (r.p40 === undefined) {
-    m = s.match(new RegExp('\\b40\\s*(?:HQ|HC|GP|DV|FT)?\\b[^\\d]{0,12}' + MONEY, 'i'));
-    if (m) { r.p40 = num(m[1]); s = s.replace(m[0], ' '); }
-  }
-  if (r.p20 !== undefined && r.p40 === undefined) {
-    m = s.match(/^\s*[\/／]\s*\$?\s*(\d[\d,]{2,9}(?:\.\d{1,2})?)/);
-    if (m) { r.p40 = num(m[1]); s = s.replace(m[0], ' '); }
-  }
-
-  m = s.match(new RegExp('\\$?\\s*' + MONEY + '\\s*[\\/／]\\s*\\$?\\s*' + MONEY));
-  if (m) { r.p20 = num(m[1]); r.p40 = num(m[2]); s = s.replace(m[0], ' '); }
-
-  if (r.p20 === undefined) {
-    m = s.match(new RegExp('(?:\\$|USD\\s?)\\s*' + MONEY, 'i'));
-    if (m) { r.p20 = num(m[1]); s = s.replace(m[0], ' '); }
-  }
-  if (r.p20 === undefined) {
-    m = s.match(/\b(\d{3,6})\s+(\d{3,6})\b/);
-    if (m) { r.p20 = num(m[1]); r.p40 = num(m[2]); s = s.replace(m[0], ' '); }
-  }
-  if (r.p20 === undefined) {
-    m = s.match(/\b(\d{3,6})\b\s*$/);
-    if (m) { r.p20 = num(m[1]); s = s.replace(m[0], ' '); }
-  }
-
-  if (/€|\bEUR\b/i.test(line)) r.curr = 'EUR';
-  if (/¥|￥|\bRMB\b|\bCNY\b|人民币/i.test(line)) r.curr = 'CNY';
-
-  const c = carrierIn(s);
-  if (c) { r.carrier = c.name; s = stripCarrier(s, c); }
-
-  const ph = portsIn(s), keep = [];
-  ph.forEach(h => {
-    const last = keep[keep.length - 1];
-    if (last && CITY_T[last.obj[0]] && CITY_T[last.obj[0]].indexOf(h.obj[0]) >= 0) return;
-    keep.push(h);
-  });
-  if (keep.length >= 2) { r.pol = keep[0].obj[1]; r.pod = keep[1].obj[1]; }
-  else if (keep.length === 1) { r.pol = keep[0].obj[1]; }
-  keep.forEach(h => { s = s.slice(0, h.i) + ' '.repeat(h.len) + s.slice(h.i + h.len); });
-
-  const rest = s.replace(/\b(to|from|via|for|per|rate|rates|price|all\s*in|incl|usd|eur|cny|rmb)\b/gi, ' ')
-                .replace(/[|,;:：+=\-–—·\/$]+/g, ' ')
-                .replace(/\s+/g, ' ').trim();
-  if (rest) r.note = rest;
-  if (r.etd && badDate(r.etd)) { r.etdBad = 1; r.etd = ''; }
-  return r;
-}
-
+/* 中国起运港：没有上下文时，中国港口优先当 POL，海外港口优先当 POD */
+const CN_PORTS = new Set(['深圳','蛇口','盐田','赤湾','南沙','广州','上海','宁波','厦门','福州','青岛','天津','大连','连云港','太仓','南京','武汉','重庆','中山','佛山','珠海','汕头','香港','高雄','基隆','台中','台北']);
+/* 费用关键词：命中就不当运价行 */
+const FEE_KW = /亏仓|亏舱|取消费|超重费|重柜费|附加费|杂费|\b(DROPOFF|MANIFEST|EOO|EOD|CCC|AMS|WFG|THC|ENS|ISPS|BAF|CAF|LSS|PSS|GRI|LOCAL)\b|DROP\s*OFF|码头费|文件费|订舱费|报关费|拖车费/i;
+/* 城市与子港：同时出现时只保留子港 */
 const CITY_T = { '深圳': ['蛇口', '盐田', '赤湾'], '广州': ['南沙'], '天津': ['天津新港'], '上海': ['洋山'], '宁波': ['北仑'] };
-function laneOf(line) {
-  if (/\d/.test(line)) return null;
-  const hs = portsIn(line);
-  const keep = [];
+
+function prepLines(text) {
+  return String(text || '').replace(/\u00a0/g, ' ')
+    .split(/\r?\n/)
+    .map(l => l.split('##')[0].replace(/：/g, ':').replace(/[－—–]/g, '-').replace(/\s+/g, ' ').trim())
+    .filter(l => l && !/^[-=·*]{2,}$/.test(l));
+}
+const money = s => num(String(s).replace(/,/g, ''));
+
+function laneHits(line) {
+  const hs = portsIn(line), keep = [];
   hs.forEach(h => {
     const last = keep[keep.length - 1];
     if (last && CITY_T[last.obj[0]] && CITY_T[last.obj[0]].indexOf(h.obj[0]) >= 0) return;
     keep.push(h);
   });
-  if (keep.length >= 2) return { pol: keep[0].obj[1], pod: keep[1].obj[1] };
-  return null;
+  keep.forEach(h => {
+    const after = line.slice(h.i + h.len, h.i + h.len + 4).toUpperCase();
+    const before = line.slice(Math.max(0, h.i - 4), h.i).toUpperCase();
+    h.via = /^(中转|转|VIA|经)/.test(after) || /(中转|经|VIA)\s*$/.test(before);
+  });
+  return keep;
+}
+function assignPorts(r, line) {
+  const hs = laneHits(line);
+  if (!hs.length) return null;
+  hs.forEach(h => { if (h.via) r.via = h.obj[1]; });
+  const main = hs.filter(h => !h.via);
+  const setPod = v => { if (r.pod && r.pod !== v) r._altPod = r.pod; r.pod = v; };
+  if (main.length >= 2) { r.pol = main[0].obj[1]; setPod(main[main.length - 1].obj[1]); }
+  else if (main.length === 1) {
+    const o = main[0].obj;
+    if (CN_PORTS.has(o[0])) {
+      if (!r.pol) r.pol = o[1];
+      else if (!r.pod && o[1] !== r.pol) setPod(o[1]);
+    } else if (r.pod !== o[1] && r.pol !== o[1]) {
+      if (!r.pod) setPod(o[1]); else if (!r.pol) r.pol = o[1];
+    }
+  }
+  /* 把港口词从行里抹掉，避免又落进备注 */
+  const arr = line.split('');
+  hs.forEach(h => { for (let i = h.i; i < h.i + h.len; i++) arr[i] = ' '; });
+  return arr.join('').replace(/\s+/g, ' ').trim();
 }
 
-function parseText(text) {
-  const recs = [];
-  let cur = null, lane = { pol: '', pod: '' };
-  const blank = () => ({ id: uid(), carrier: '', pol: lane.pol, pod: lane.pod, curr: 'USD', p20: '', p40: '', air: '', etdMode: 'ETD', etd: '', tt: '', fd: '', note: '', source: '' });
-  const flush = () => {
-    if (cur && (cur.p20 !== '' || cur.p40 !== '' || cur.air !== '' || cur.etd || cur.tt || cur.fd)) recs.push(cur);
-    cur = null;
+/* 运价：认单位，不认“第几个数字” */
+function rateScan(line) {
+  let s = ' ' + line + ' ';
+  const out = {};
+  let m;
+  const C = '(?:USD|CNY|RMB|EUR)?';
+  m = s.match(new RegExp(C + '\\s*([\\d,]{3,7}(?:\\.\\d+)?)\\s*\\/\\s*(40|45)\\s*(?:HQ|HC|GP|DV|FT|\')', 'i'));
+  if (m) { out.p40 = money(m[1]); s = s.replace(m[0], ' '); }
+  if (out.p40 === undefined) {
+    m = s.match(/([\d,]{3,7}(?:\.\d+)?)\s*\/\s*(HQ|HC)\b/i);
+    if (m) { out.p40 = money(m[1]); s = s.replace(m[0], ' '); }
+  }
+  m = s.match(/\b(20|40)\s*(GP|HQ|HC|DV|FT)?\s*:?\s*(USD|CNY|RMB|EUR)?\s*([\d,]{3,7}(?:\.\d+)?)/i);
+  if (m) {
+    const k = m[1] === '40' ? 'p40' : 'p20';
+    if (out[k] === undefined) out[k] = money(m[4]);
+    s = s.replace(m[0], ' ');
+  }
+  if (out.p20 === undefined && out.p40 === undefined) {
+    m = s.match(new RegExp(C + '\\s*([\\d,]{3,7}(?:\\.\\d+)?)\\s*\\/\\s*([\\d,]{3,7}(?:\\.\\d+)?)'));
+    if (m) { out.p20 = money(m[1]); out.p40 = money(m[2]); s = s.replace(m[0], ' '); }
+  }
+  if (out.p20 === undefined && out.p40 === undefined) {
+    m = s.match(/(USD|CNY|RMB|EUR)\s*([\d,]{3,7}(?:\.\d+)?)/i);
+    if (m) { out.p20 = money(m[2]); s = s.replace(m[0], ' '); }
+  }
+  if (/CNY|RMB|¥|￥/.test(line)) out.curr = 'CNY';
+  else if (/EUR|€/.test(line)) out.curr = 'EUR';
+  else if (/USD|\$/.test(line)) out.curr = 'USD';
+  out.rest = s.replace(/\s+/g, ' ').trim();
+  return out;
+}
+
+function dateScan(line) {
+  let s = ' ' + line + ' ';
+  const out = {};
+  let m;
+  m = s.match(new RegExp('(?:CLS\\s*:?\\s*' + DATE_V + '|' + DATE_V + '\\s*(?:CLS|截关|截))', 'i'));
+  if (m) { out.cls = normDate((m[1] || m[2] || '').replace(/(CLS|截关|截)/i, '').trim()); s = s.replace(m[0], ' '); }
+  m = s.match(new RegExp('(?:ETD\\s*:?\\s*' + DATE_V + '|' + DATE_V + '\\s*开)', 'i'));
+  if (m) { out.etd = normDate((m[1] || m[2] || '').replace(/开$/, '').trim()); s = s.replace(m[0], ' '); }
+  m = s.match(new RegExp('(?:有效期至|有效期|有效至|VALID\\s*(?:UNTIL|TO)?)\\s*:?\\s*' + DATE_V, 'i'));
+  if (m) { out.valid = normDate(m[1]); s = s.replace(m[0], ' '); }
+  if (!out.etd && !out.valid) {
+    m = s.match(new RegExp('(?<![\\d.\\-\\/])(' + DATE_V + ')(?=\\s|$|号|日)', 'i'));
+    if (m) { out.etd = normDate(m[1]); s = s.replace(m[0], ' '); }
+  }
+  out.rest = s.replace(/\s+/g, ' ').trim();
+  return out;
+}
+
+function vesselScan(line) {
+  let m = line.match(/(?:船名航次|船名|VESSEL(?:\s*\/?\s*VOYAGE)?)\s*:?\s*(.+)$/i);
+  if (m) {
+    const t = m[1].trim();
+    const v = t.match(/^(.+?)\s+(\d{2,4}[A-Z]?)(?![A-Za-z0-9])/);
+    return { vessel: (v ? v[1] : t).trim(), voy: v ? v[2] : '', rest: ' ' };
+  }
+  m = line.match(/([A-Za-z][A-Za-z.']*(?:-[A-Za-z][A-Za-z.']*)*(?:\s+[A-Za-z][A-Za-z.']*(?:-[A-Za-z][A-Za-z.']*)*)+)\s+(\d{2,4}[A-Z]?)(?![A-Za-z0-9])/);
+  if (!m) return null;
+  const name = m[1].trim();
+  if (name.split(/\s+/).length < 2) return null;
+  if (/(USD|CNY|RMB|EUR)/i.test(name)) return null;
+  return { vessel: name, voy: m[2], rest: line.replace(m[0], ' ') };
+}
+
+function carrierOf(line) {
+  if (/(船名|VESSEL)/i.test(line)) return null;
+  return carrierIn(line);
+}
+
+function feeText(line) {
+  let t = String(line).replace(/^[+＋]\s*/, '').replace(/\s+/g, ' ').trim();
+  t = t.replace(/额外会有|要额外收取一个|需要加上哦|具体是否会收取|得看船司实际账单|看船司实际账单/g, ' ');
+  t = t.replace(/DEST\s+INAT\s+ION/gi, 'DESTINATION').replace(/\s+/g, ' ').replace(/[,，;；\s]+$/, '').trim();
+  return t;
+}
+function feeOf(line) {
+  const t = feeText(line);
+  const code = ((t.match(FEE_KW) || [''])[0] || '').toUpperCase();
+  const cur = /CNY|RMB|¥|￥/.test(t) ? 'CNY' : /EUR|€/.test(t) ? 'EUR' : 'USD';
+  let amt = '', a20 = '', a40 = '';
+  let m = t.match(/(\d[\d,]*(?:\.\d+)?)\s*\/\s*(\d[\d,]*(?:\.\d+)?)\s*(USD|CNY|RMB|EUR)?/);
+  if (m) { a20 = money(m[1]); a40 = money(m[2]); }
+  else { m = t.match(/(\d[\d,]*(?:\.\d+)?)\s*(USD|CNY|RMB|EUR)?/); if (m) amt = money(m[1]); }
+  const um = t.match(/\/\s*(TEU|BOX|箱|票|BL|柜|KG|CBM)/i);
+  return { code: code, amt: amt, a20: a20, a40: a40, ccy: cur, unit: um ? um[1].toUpperCase() : '', pay: /预付/.test(t) ? 'prepaid' : /到付/.test(t) ? 'collect' : '', raw: t };
+}
+
+function blankRate() {
+  return { id: uid(), carrier: '', variant: '', pol: '', pod: '', por: '', via: '', curr: 'USD',
+    p20: '', p40: '', air: '', etdMode: 'ETD', etd: '', cls: '', validFrom: '', validTo: '', dateBasis: '',
+    tt: '', fd: '', note: '', source: '', charges: [] };
+}
+function joinNote(r, txt) {
+  txt = String(txt || '').replace(/^[,，;；·\s]+/, '').trim();
+  if (!txt) return;
+  r.note = r.note ? r.note + ' · ' + txt : txt;
+}
+
+function isLabeled(lines) {
+  let n = 0;
+  lines.forEach(l => { if (/^[^:]{1,14}:/.test(l)) n++; });
+  return n >= 3 && lines.some(l => /^(目的地|目的港|起运港|大船起运港|船司|船公司)/.test(l));
+}
+function cleanPort(v) {
+  let s = String(v || '').split(/[\(（]/)[0].replace(/[,，;；]/g, ' ').trim();
+  return s;
+}
+function parseLabeled(lines) {
+  const r = blankRate();
+  const items = [];
+  lines.forEach(l => {
+    const m = l.match(/^([^:]{1,18}):\s*(.*)$/);
+    if (m) items.push({ k: m[1].trim(), v: [m[2].trim()] });
+    else if (items.length) items[items.length - 1].v.push(l);
+  });
+  const noteBits = [];
+  items.forEach(it => {
+    const k = it.k.replace(/\s+/g, ''), v = it.v.join(' ').trim();
+    const pm = v.match(new RegExp(DATE_V));
+    if (/^(驳船收货地|收货地|起运地|提货地)/.test(k)) { const p = cleanPort(v); r.por = portEN(p) || p; }
+    else if (/^(大船起运港|起运港|装货港)/.test(k)) { const p = cleanPort(v); r.pol = portEN(p) || p; }
+    else if (/^(中转港|中转)/.test(k)) { const p = cleanPort(v); r.via = portEN(p) || p; }
+    else if (/^(目的地|目的港|卸货港)/.test(k)) { const p = cleanPort(v); r.pod = portEN(p) || p; }
+    else if (/^(船司|船公司|承运人)/.test(k)) { const c = carrierIn(v); r.carrier = c ? c.name : v; }
+    else if (/^20/.test(k)) r.p20 = money(v.replace(/[^\d.,]/g, ''));
+    else if (/^40/.test(k)) r.p40 = money(v.replace(/[^\d.,]/g, ''));
+    else if (/^(船名|船名航次)/.test(k)) { const vs = vesselScan('船名:' + v); if (vs) { r.vessel = vs.vessel; r.voy = vs.voy; } }
+    else if (/^有效期/.test(k) && /开始/.test(k)) r.validFrom = pm ? normDate(pm[0]) : '';
+    else if (/^有效期/.test(k) && /结束/.test(k)) r.validTo = pm ? normDate(pm[0]) : '';
+    else if (/^有效类别/.test(k)) r.dateBasis = v.replace(/[,，;；]+$/, '');
+    else if (/^(freetime|免箱期|免柜期)/i.test(k)) r.fd = (v.match(/\d+/) || [''])[0];
+    else if (/^tt|航程|时效/i.test(k)) r.tt = (v.match(/\d+(\s*-\s*\d+)?/) || [''])[0].replace(/\s/g, '');
+    else if (/^(限重规则|限重)/.test(k)) noteBits.push('Limit: ' + v);
+    else if (/^(备注|注意|说明)/.test(k)) noteBits.push(v);
+  });
+  if (r.validFrom || r.validTo) {
+    r.etdMode = 'VALID';
+    let a = r.validFrom, b = r.validTo;
+    const y = (a.match(/^(\d{4})/) || [])[1];
+    if (y && b && b.indexOf(y + '-') === 0) { a = a.slice(5).replace(/-/g, '.'); b = b.slice(5).replace(/-/g, '.'); }
+    r.etd = [a, b].filter(Boolean).join('-');
+  }
+  if (r.por) joinNote(r, 'From ' + r.por);
+  if (r.via) joinNote(r, 'Via ' + r.via);
+  if (r.dateBasis) joinNote(r, 'Valid by ' + r.dateBasis);
+  noteBits.forEach(t => joinNote(r, t));
+  return [r];
+}
+
+function parseDense(line) {
+  const r = blankRate();
+  const parts = line.split(/[;；]/);
+  const laneStr = parts.shift();
+  assignPorts(r, laneStr);
+  let s = ' ' + parts.join(' ') + ' ';
+  let m;
+  let sail = '';
+  m = s.match(/(\d{1,2}[.\-\/]\d{1,2})\s*截/); if (m) { r.cls = normDate(m[1]); s = s.replace(m[0], ' '); }
+  m = s.match(/(\d{1,2}[.\-\/]\d{1,2})\s*开/); if (m) { sail = normDate(m[1]); s = s.replace(m[0], ' '); }
+  m = s.match(/有效期\s*:?\s*(\d{1,2}[.\-\/]\d{1,2})/); if (m) { r.etdMode = 'VALID'; r.etd = normDate(m[1]); s = s.replace(m[0], ' '); }
+  if (sail && !r.etd) r.etd = sail;
+  const fees = [];
+  s = s.replace(/(?:目的港)?\b(WFG|CCC|AMS|LOCAL|THC|ENS)\s*(\d{1,5}(?:\/\d{1,5})?)?\s*(USD|CNY|RMB)?/gi, (all) => { fees.push(feeText(all)); return ' '; });
+  const c = carrierOf(s);
+  if (c) { r.carrier = c.name; s = stripCarrier(s, c); }
+  s = assignPorts(r, s) || s;
+  const pr = rateScan(s);
+  if (pr.p20 !== undefined) r.p20 = pr.p20;
+  if (pr.p40 !== undefined) r.p40 = pr.p40;
+  if (pr.curr) r.curr = pr.curr;
+  s = pr.rest;
+  const left = s.replace(/\b(to|from|via|for|per|rate|rates|price|all\s*in|incl|usd|eur|cny|rmb|yt)\b/gi, ' ')
+    .replace(/[|,;:+=·\/$￥]+/g, ' ').replace(/[号日开截起还]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (sail && r.etd && sail !== r.etd) joinNote(r, 'ETD ' + sail);
+  if (left) joinNote(r, left);
+  fees.forEach(f => { r.charges.push(feeOf(f)); joinNote(r, f); });
+  return r;
+}
+
+function parseStream(lines) {
+  const out = [];
+  let cur = null;
+  const lane = { pol: '', pod: '', via: '', por: '' };
+  const open = () => {
+    cur = blankRate();
+    cur.pol = lane.pol; cur.pod = lane.pod; cur.via = lane.via; cur.por = lane.por;
+    out.push(cur);
+    return cur;
+  };
+  const live = () => cur || open();
+  const syncLane = r => { if (r.pol) lane.pol = r.pol; if (r.pod) lane.pod = r.pod; if (r.via) lane.via = r.via; if (r.por) lane.por = r.por; };
+  const hasPrice = r => r.p20 !== '' || r.p40 !== '' || r.air !== '';
+  const rotate = (keepSched) => {
+    const keep = { carrier: cur ? cur.carrier : '', variant: '', pol: cur ? cur.pol : lane.pol, pod: cur ? cur.pod : lane.pod, via: cur ? cur.via : lane.via, por: cur ? cur.por : lane.por };
+    if (keepSched && cur) { keep.etd = cur.etd; keep.etdMode = cur.etdMode; keep.vessel = cur.vessel; keep.voy = cur.voy; keep.cls = cur.cls; }
+    open(); Object.assign(cur, keep); return cur;
   };
 
-  text.split(/\r?\n/).forEach(raw => {
-    const line = raw.split('##')[0].replace(/\s+/g, ' ').trim();
-    if (!line) return;
-    if (/^[-—–=·]{2,}$/.test(line)) return;
+  lines.forEach(line => {
+    if (/^\d{1,2}[.、:：)]?$/.test(line)) return;
+    if (/^注意\s*:?$/.test(line)) return;
 
-    const L = laneOf(line);
-    if (L) { flush(); lane = L; return; }
+    /* 一行密排：SZX - MIA;USD5400/6800+CCC22/44USD+... */
+    if (/[;；]/.test(line) && /\+/.test(line)) { const r = parseDense(line); syncLane(r); out.push(r); cur = r; return; }
 
-    const info = classify(line);
-    const hasPrice = info.p20 !== undefined || info.p40 !== undefined || info.air !== undefined;
-    const hasMore = info.etd !== undefined || info.tt !== undefined || info.fd !== undefined;
-
-    if (info.carrier && !hasPrice && !hasMore) {
-      if (!cur || cur.carrier || cur.p20 !== '' || cur.air !== '') flush();
-      cur = cur || blank();
-      cur.carrier = info.carrier;
-      if (info.note) cur.note = info.note;
+    /* 商品/服务变体：*吉大港-非纺织 */
+    let m = line.match(/^[*·•]\s*(.+)$/);
+    if (m) {
+      const body = m[1];
+      const hs0 = laneHits(body).filter(h => !h.via);
+      const newPod = hs0.length ? hs0[hs0.length - 1].obj[1] : '';
+      const prevPod = cur ? cur.pod : '';
+      if (cur && hasPrice(cur)) rotate(true);
+      const r = live();
+      if (newPod) r.pod = newPod;
+      if (newPod && prevPod && prevPod !== newPod) { r.etd = ''; r.cls = ''; r.vessel = ''; r.voy = ''; r.etdMode = 'ETD'; }
+      const body2 = assignPorts(r, body) || body;
+      if (newPod) r.pod = newPod;
+      syncLane(r);
+      const words = body2.split(/[-\/|]/).map(x => x.trim()).filter(Boolean).filter(x => !laneHits(x).length && !/^[\d.]+$/.test(x));
+      if (words.length) r.variant = words[words.length - 1];
+      const left = body2.split(/[-\/|]/).map(x => x.trim()).filter(Boolean)
+        .filter(x => x !== r.variant && !/^[\d.]+$/.test(x));
+      if (left.length) joinNote(r, left.join(' '));
       return;
     }
 
-    if (!cur) cur = blank();
-    if (hasPrice && (cur.p20 !== '' || cur.p40 !== '' || cur.air !== '')) { flush(); cur = blank(); }
+    /* 费用行 */
+    if (FEE_KW.test(line)) { const r = live(); const t = feeText(line); r.charges.push(feeOf(line)); joinNote(r, t); return; }
 
-    if (info.carrier && !cur.carrier) cur.carrier = info.carrier;
-    if (hasPrice) {
-      if (info.p20 !== undefined) cur.p20 = info.p20;
-      if (info.p40 !== undefined) cur.p40 = info.p40;
+    let r = live();
+    let rest = line;
+    let touched = false;
+
+    /* 船名航次 */
+    const vs = vesselScan(rest);
+    if (vs) {
+      r.vessel = vs.vessel; r.voy = vs.voy;
+      rest = vs.rest;
+      rest = assignPorts(r, rest) || rest;
+      syncLane(r);
+      const dsv = dateScan(rest);
+      if (dsv.cls) r.cls = dsv.cls;
+      if (dsv.etd && !r.etd) { r.etd = dsv.etd; r.etdMode = 'ETD'; }
+      rest = dsv.rest;
+      joinNote(r, 'Vessel ' + vs.vessel + (vs.voy ? ' ' + vs.voy : ''));
+      touched = true;
     }
-    ['etdMode', 'etd', 'tt', 'fd', 'curr', 'pol', 'pod', 'air'].forEach(k => {
-      if (info[k] !== undefined && info[k] !== '') cur[k] = info[k];
-    });
-    if (info.etdBad) cur.etdBad = 1;
-    if (info.note) cur.note = (cur.note ? cur.note + ' ' : '') + info.note;
+
+    /* 承运人 */
+    const c = carrierOf(rest);
+    if (c) {
+      if (hasPrice(r)) { rotate(); r = cur; }
+      cur.carrier = c.name;
+      rest = stripCarrier(rest, c);
+      touched = true;
+    }
+
+    /* 港口 */
+    const pRest = assignPorts(r, rest);
+    if (pRest !== null) { rest = pRest; syncLane(r); touched = true; }
+
+    /* 日期 */
+    const ds = dateScan(rest);
+    if (ds.cls) { r.cls = ds.cls; touched = true; }
+    if (ds.valid) { r.etdMode = 'VALID'; r.etd = ds.valid; touched = true; }
+    else if (ds.etd) { r.etd = ds.etd; r.etdMode = 'ETD'; touched = true; }
+    rest = ds.rest;
+
+    /* 运价 */
+    const pr = rateScan(rest);
+    if (pr.p20 !== undefined || pr.p40 !== undefined) {
+      if (hasPrice(r)) { rotate(); r = cur; }
+      if (pr.p20 !== undefined) r.p20 = pr.p20;
+      if (pr.p40 !== undefined) r.p40 = pr.p40;
+      if (pr.curr) r.curr = pr.curr;
+      rest = pr.rest;
+      touched = true;
+    }
+
+    /* 时效区间 7-10天 */
+    m = rest.match(/(\d{1,2}\s*-\s*\d{1,2})\s*(?:DAYS?|天)/i);
+    if (m) { r.tt = m[1].replace(/\s/g, ''); rest = rest.replace(m[0], ' '); touched = true; }
+
+    /* 免箱期 */
+    m = rest.match(/(\d{1,3})\s*(?:FREE\s*DAYS?|DAYS?\s*FREE|天\s*免\s*箱?|天\s*FT|FT)/i);
+    if (m && !/申请|加收|费用/.test(line)) { r.fd = m[1]; rest = rest.replace(m[0], ' '); touched = true; }
+
+    let left = rest.replace(/\b(to|from|via|for|per|rate|rates|price|all\s*in|incl|usd|eur|cny|rmb)\b/gi, ' ')
+      .replace(/[|,;:+=·\/$￥\-]+/g, ' ').replace(/[号日开截起]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (/^(中转|转)$/.test(left)) left = '';
+    if (left) joinNote(r, left);
+    if (!touched && !left) joinNote(r, line);
   });
-  flush();
+
+  return out.filter(r => r.p20 !== '' || r.p40 !== '' || r.air !== '' || (r.note && (r.pol || r.pod)));
+}
+
+function parseText(text) {
+  const lines = prepLines(text);
+  if (!lines.length) return [];
+  const recs = isLabeled(lines) ? parseLabeled(lines) : parseStream(lines);
+  recs.forEach(r => {
+    if (r._altPod && r._altPod !== r.pod) joinNote(r, 'Also ' + r._altPod);
+    if (r.variant) r.carrier = (r.carrier ? r.carrier + ' · ' : '') + r.variant;
+  });
   return recs;
 }
 </script>
@@ -1034,6 +1269,7 @@ function renderPreview() {
         h += '<td><input class="cell' + (c[0] === 'p20' || c[0] === 'p40' || c[0] === 'air' || c[0] === 'tt' || c[0] === 'fd' ? ' mono' : '') +
           (c[0] === 'etd' && r.etdBad ? ' bad' : '') +
           '" data-i="' + i + '" data-f="' + c[0] + '"' + (c[0] === 'scope' ? ' placeholder="—"' : '') +
+          (c[0] === 'etd' && !r.etd && r.cls ? ' placeholder="CLS ' + esc(r.cls) + '"' : '') +
           (c[0] === 'etd' && r.etdBad ? ' title="Not a real date — ignored"' : '') +
           ' value="' + esc(r[c[0]]) + '"></td>';
       }
@@ -1180,7 +1416,7 @@ function mergeFields(ex, next) {
 }
 $('#btnSaveRows').onclick = () => {
   if ($('#paste').value.trim() && $('#paste').value !== LAST_TXT) parseNow('quiet');
-  const ok = PARSED.filter(r => r.pol && r.pod && (r.p20 !== '' || r.p40 !== '' || r.air !== ''));
+  const ok = PARSED.filter(r => r.pod && (r.p20 !== '' || r.p40 !== '' || r.air !== ''));
   if (!ok.length) { toast('No complete rows to save'); return; }
   let add = 0, upd = 0;
   const ids = [];
@@ -1366,7 +1602,7 @@ function libRow(r, grp, best) {
   h += '<td class="car" title="' + esc(r.carrier || '—') + (r.note ? ' · ' + esc(r.note) : '') + '">' + esc(r.carrier || '—') + '</td>';
   h += '<td class="n">' + (r.p20 !== '' ? '$' + fmt(r.p20) : '—') + '</td>';
   h += '<td class="n' + (isBest ? ' best-n' : '') + '">' + (r.p40 !== '' ? '$' + fmt(r.p40) + d40 : '—') + '</td>' + '<td class="n">' + (r.air ? '$' + fmt(r.air) : '—') + '</td>';
-  h += '<td>' + (r.etd ? (r.etdMode === 'VALID' ? 'Valid ' : 'ETD ') + esc(r.etd) : '—') + flagOf(r) + '</td>';
+  h += '<td>' + (dateText(r) ? esc(dateText(r)) : '—') + flagOf(r) + '</td>';
   h += '<td class="n">' + (dv(r.tt) ? dv(r.tt) + 'd' : '—') + '</td>';
   h += '<td class="n">' + (dv(r.fd) ? dv(r.fd) + 'd' : '—') + '</td>';
   h += '<td class="sub" title="' + esc(r.source || '') + '">' + esc(r.source || '') + (r.ts ? ' · ' + dstr(r.ts) : '') + '</td>';
@@ -1492,7 +1728,8 @@ function blockOf(it) {
   const pr = [it.s20, it.s40].filter(x => x !== '').map(x => fmt(x));
   if (pr.length) L.push(curSym(it.r.curr) + pr.join('/'));
   if (it.air) L.push('Air ' + curSym(it.r.curr) + fmt(it.air) + '/KG');
-  if (it.r.etd && !badDate(it.r.etd)) L.push((it.r.etdMode === 'VALID' ? 'Valid ' : 'ETD ') + it.r.etd);
+  const dt = dateText(it.r);
+  if (dt) L.push(dt);
   const ttv = dv(it.r.tt), fdv = dv(it.r.fd);
   if (ttv) L.push('TT ' + ttv + ' days');
   if (fdv) L.push(fdv + ' free days');
@@ -1511,7 +1748,8 @@ function buildText(items) {
   return lanes.map(l => {
     l.list.sort((a, b) => (num(a.s40 || a.s20) || 1e9) - (num(b.s40 || b.s20) || 1e9));
     const body = l.list.map(blockOf).join('\n\n');
-    return showLane ? portEN(l.pol) + ' - ' + portEN(l.pod) + '\n\n' + body : body;
+    const laneTxt = [l.pol, l.pod].filter(Boolean).map(portEN).join(' - ');
+    return showLane && laneTxt ? laneTxt + '\n\n' + body : body;
   }).join('\n\n');
 }
 let QDIRTY = false;
@@ -1597,7 +1835,7 @@ function drawPick() {
       '<td class="car" title="' + esc(r.carrier || '—') + '">' + esc(r.carrier || '—') + '</td>' +
       '<td class="n">' + (r.p20 !== '' ? '$' + fmt(mk(r.p20)) : '—') + '</td>' +
       '<td class="n">' + (r.p40 !== '' ? '$' + fmt(mk(r.p40)) : '—') + '</td>' + '<td class="n">' + (r.air ? '$' + fmt(r.air) : '—') + '</td>' +
-      '<td>' + (r.etd ? (r.etdMode === 'VALID' ? 'Valid ' : 'ETD ') + esc(r.etd) : '—') + flagOf(r) + '</td>' +
+      '<td>' + (dateText(r) ? esc(dateText(r)) : '—') + flagOf(r) + '</td>' +
       '<td class="n">' + (dv(r.tt) ? dv(r.tt) + 'd' : '—') + '</td>' +
       '<td class="n">' + (dv(r.fd) ? dv(r.fd) + 'd' : '—') + '</td></tr>';
   });
