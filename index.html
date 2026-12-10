@@ -793,7 +793,10 @@ const DATE_V = '(\\d{4}[.\\-\\/]\\d{1,2}[.\\-\\/]\\d{1,2}|\\d{1,2}[.\\-\\/]\\d{1
 const DATE_NC = DATE_V.replace(/^\(/, '').replace(/\)$/, '');
 const CN_PORTS = new Set(['深圳','蛇口','盐田','赤湾','南沙','广州','上海','宁波','厦门','福州','青岛','天津','大连','连云港','太仓','南京','武汉','重庆','中山','佛山','珠海','汕头','香港','高雄','基隆','台中','台北']);
 /* 费用关键词：命中就不当运价行 */
-const FEE_KW = /亏仓|亏舱|取消费|超重费|重柜费|附加费|杂费|\b(DROPOFF|MANIFEST|EOO|EOD|CCC|AMS|WFG|THC|ENS|ISPS|BAF|CAF|LSS|PSS|GRI|LOCAL)\b|DROP\s*OFF|码头费|文件费|订舱费|报关费|拖车费/i;
+const FEE_KW = /亏仓|亏舱|取消费|超重费|重柜费|附加费|杂费|还箱费|还柜费|滞箱费|修箱费|洗箱费|\b(DROPOFF|MANIFEST|EOO|EOD|CCC|AMS|WFG|THC|ENS|DTT|ISPS|BAF|CAF|LSS|PSS|GRI|LOCAL)\b|DROP\s*OFF|码头费|文件费|订舱费|报关费|拖车费/i;
+/* 带港口又带双档千位价：这是运价行，不是费用行 */
+const looksLikeRate = line => portsIn(line).length > 0 &&
+  (/(?:USD|CNY|RMB|EUR)?\s*[1-9]\d{3,5}\s*\/\s*[1-9]\d{3,5}/.test(line) || /\d{3,6}\s*\/\s*(40|45)\s*(HQ|HC|GP)?/i.test(line));
 /* 城市与子港：同时出现时只保留子港 */
 const CITY_T = { '深圳': ['蛇口', '盐田', '赤湾'], '广州': ['南沙'], '天津': ['天津新港'], '上海': ['洋山'], '宁波': ['北仑'] };
 
@@ -927,7 +930,15 @@ function feeOf(line) {
   let amt = '', a20 = '', a40 = '';
   let m = t.match(/(\d[\d,]*(?:\.\d+)?)\s*\/\s*(\d[\d,]*(?:\.\d+)?)\s*(USD|CNY|RMB|EUR)?/);
   if (m) { a20 = money(m[1]); a40 = money(m[2]); }
-  else { m = t.match(/(\d[\d,]*(?:\.\d+)?)\s*(USD|CNY|RMB|EUR)?/); if (m) amt = money(m[1]); }
+  if (!a20 && !a40) {
+    m = t.match(/(\d[\d,]*(?:\.\d+)?)\s*(USD|CNY|RMB|EUR)\b/i);
+    if (m) amt = money(m[1]);
+  }
+  if (!amt && !a20 && !a40) {
+    m = t.match(/(USD|CNY|RMB|EUR)\s*(\d[\d,]*(?:\.\d+)?)/i);
+    if (m) amt = money(m[2]);
+  }
+  if (!amt && !a20 && !a40) { m = t.match(/(\d[\d,]*(?:\.\d+)?)/); if (m) amt = money(m[1]); }
   const um = t.match(/\/\s*(TEU|BOX|箱|票|BL|柜|KG|CBM)/i);
   return { code: code, amt: amt, a20: a20, a40: a40, ccy: cur, unit: um ? um[1].toUpperCase() : '', pay: /预付/.test(t) ? 'prepaid' : /到付/.test(t) ? 'collect' : '', raw: t };
 }
@@ -1075,7 +1086,7 @@ function parseStream(lines) {
     }
 
     /* 费用行 */
-    if (FEE_KW.test(line)) { const r = live(); const t = feeText(line); r.charges.push(feeOf(line)); joinNote(r, t); return; }
+    if (FEE_KW.test(line) && !looksLikeRate(line)) { const r = live(); const t = feeText(line); r.charges.push(feeOf(line)); joinNote(r, t); return; }
 
     /* 免用箱 */
     if (/^(免用箱|免箱期|FREETIME|FREE\s*TIME)/i.test(line)) {
@@ -1155,6 +1166,7 @@ function parseStream(lines) {
     let left = rest.replace(/\b(to|from|via|for|per|rate|rates|price|all\s*in|incl|usd|eur|cny|rmb)\b/gi, ' ')
       .replace(/[|,;:+=·\/$￥\-]+/g, ' ').replace(/[号日开截起]/g, ' ').replace(/\s+/g, ' ').trim();
     if (/^(中转|转)$/.test(left)) left = '';
+    if (/^[A-Z]{2,6}$/.test(left) && FEE_KW.test(left)) left = 'plus ' + left;
     if (left) joinNote(r, left);
     if (!touched && !left) joinNote(r, line);
   });
