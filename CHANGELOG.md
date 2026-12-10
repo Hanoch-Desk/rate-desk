@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.5.0 — 2026-12-10
+
+End-to-end audit with a live 6-sheet carrier workbook (`中东红海价格表12.4.xls`, 141 rows).
+
+**Parsing**
+- Real-world `.xls` (OLE2) import verified: 141 rows across 6 sheets, POL split correct (Shenzhen 18 / Dachan Bay 5 / Nansha 23 / Ningbo 25 / Qingdao 21 / Tianjin 18 / Shanghai 31).
+- Surcharges hidden in non-standard columns are now captured: every row is scanned cell by cell, not just the column labelled `REMARK` (this workbook puts `Drop-off`, `OWS`, `电放费`, `取消费` in the `MBL` column). 69 of 141 rows now carry charges.
+- `Drop-off` (hyphenated) recognised as a fee, previously only `DROP OFF`.
+- Fee labels are humanised in output (`Drop-off USD400/800`, `电放 CNY450/票`) instead of raw uppercase codes.
+- CSV / TXT drops fall back to GB18030 when UTF-8 decoding produces replacement characters (Excel on Chinese Windows).
+
+**Rates & Quote**
+- Surcharges are persisted with the rate, merged on re-import, exported in a new `Surcharges` CSV column, and re-imported from it.
+- Quote blocks now print surcharges (always) and closing dates: `CLS 12.15` no longer disappears between Entry and Quote — `cls` / validity were previously dropped on save.
+- CSV export gains a `CLS` column and round-trips it.
+
+**Entry table**
+- POL column widened so `Dachan Bay` fits.
+
 ## v0.4.1 — 2026-12-10
 
 - Entry accepts spreadsheet pastes: copy cells from Excel / a web table and paste — TAB-separated columns are detected from the header (`POD POL 20GP 40GP 40HQ CARRIER CLS/ETD T/T LSS VALIDITY REMARK`) and mapped field by field.

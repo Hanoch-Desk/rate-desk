@@ -136,6 +136,7 @@ input[type=checkbox]{height:16px;width:16px;padding:0;accent-color:var(--accent)
 
 /* ---------- 表 ---------- */
 .tbl{overflow:auto}
+.view.drop{outline:2px dashed var(--accent);outline-offset:-10px;border-radius:14px;background:rgba(0,113,227,.03)}
 .tbl.tall{max-height:360px}
 .tbl.win{max-height:min(64vh,620px)}
 table{width:100%;border-collapse:collapse;font-size:var(--fs-13);table-layout:fixed}
@@ -353,7 +354,7 @@ td input.cell.bad{border-color:rgba(215,0,21,.55);background:rgba(215,0,21,.04);
     <button class="btn quiet" id="btnManual">Add</button>
   </div>
 
-  <textarea id="paste" spellcheck="false" placeholder="Paste the carrier quotation here"></textarea>
+  <textarea id="paste" spellcheck="false" placeholder="Paste the carrier quotation here — or drop an .xlsx / .csv"></textarea>
 
   <div id="preview" class="hidden">
     <div class="sec-head">
@@ -450,7 +451,7 @@ td input.cell.bad{border-color:rgba(215,0,21,.55);background:rgba(215,0,21,.04);
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 /* ---------- 基础 ---------- */
-const VERSION = 'v0.4.1';
+const VERSION = 'v0.5.0';
 const $ = s => document.querySelector(s);
 $('#appVer').textContent = VERSION;
 const $$ = s => Array.from(document.querySelectorAll(s));
@@ -684,7 +685,7 @@ const PORTS = [
 ['槟城','Penang','PEN'],['科伦坡','Colombo','CMB'],['加尔各答','Kolkata','CCU'],['钦奈','Chennai','MAA'],
 ['杰贝阿里','Jebel Ali','JEA'],['迪拜','Dubai','DXB'],['达曼','Dammam','DMM'],['吉达','Jeddah','JED'],
 ['吉大港','Chittagong','CTG'],['法坎','Khor Fakkan','KFK'],['苏科纳','Ain Sokhna','SOK'],['那瓦舍瓦','Nhava Sheva','JNP'],
-['苏哈尔','Sohar','OHS'],['蒙德拉','Mundra','MUN'],
+['苏哈尔','Sohar','OHS'],['蒙德拉','Mundra','MUN'],['富吉拉','Fujairah','FJR'],['亚喀巴','Aqaba','AQJ'],['大铲湾','Dachan Bay','DCB'],
 ['悉尼','Sydney','SYD'],['墨尔本','Melbourne','MEL'],['布里斯班','Brisbane','BNE'],['弗里曼特尔','Fremantle','FRE'],
 ['东京','Tokyo','TYO'],['横滨','Yokohama','YOK'],['神户','Kobe','UKB'],['大阪','Osaka','OSA'],
 ['名古屋','Nagoya','NGO'],['釜山','Busan','PUS'],['仁川','Incheon','INC'],
@@ -712,7 +713,7 @@ PORTS.forEach(p => {
 });
 ALIAS.sort((a, b) => b.key.length - a.key.length);
 /* 补充别名：同一港口的不同写法 */
-[['FAKKAN', 'Khor Fakkan'], ['KHORALFAKKAN', 'Khor Fakkan'], ['KHOR AL FAKKAN', 'Khor Fakkan'], ['CHATTOGRAM', 'Chittagong'], ['GAOMING', 'Gaoming'], ['YT', 'Yantian'], ['SOKHNA', 'Ain Sokhna'], ['JNPT', 'Nhava Sheva'], ['JEBEI ALI', 'Jebel Ali'], ['SOHAR', 'Sohar'], ['MUNDRA', 'Mundra'], ['SH', 'Shanghai']].forEach(([k, n]) => {
+[['FAKKAN', 'Khor Fakkan'], ['KHORALFAKKAN', 'Khor Fakkan'], ['KHOR AL FAKKAN', 'Khor Fakkan'], ['CHATTOGRAM', 'Chittagong'], ['GAOMING', 'Gaoming'], ['YT', 'Yantian'], ['SOKHNA', 'Ain Sokhna'], ['JNPT', 'Nhava Sheva'], ['JEBEI ALI', 'Jebel Ali'], ['SOHAR', 'Sohar'], ['MUNDRA', 'Mundra'], ['SH', 'Shanghai'], ['SZ', 'Shenzhen'], ['NS', 'Nansha'], ['NB', 'Ningbo'], ['QD', 'Qingdao'], ['TJ', 'Tianjin'], ['INNSA', 'Nhava Sheva'], ['NSA', 'Nansha']].forEach(([k, n]) => {
   const o = PORTS.find(p => p[1] === n);
   if (o) ALIAS.push({ key: k, word: true, obj: o });
 });
@@ -798,9 +799,9 @@ function normDate(s) {
 const DATE_V = '(\\d{4}[.\\-\\/]\\d{1,2}[.\\-\\/]\\d{1,2}|\\d{1,2}[.\\-\\/]\\d{1,2}|(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|SEPT|OCT|NOV|DEC)\\.?\\s*\\d{1,2})';
 
 const DATE_NC = DATE_V.replace(/^\(/, '').replace(/\)$/, '');
-const CN_PORTS = new Set(['深圳','蛇口','盐田','赤湾','南沙','广州','上海','宁波','厦门','福州','青岛','天津','大连','连云港','太仓','南京','武汉','重庆','中山','佛山','珠海','汕头','香港','高雄','基隆','台中','台北']);
+const CN_PORTS = new Set(['深圳','蛇口','盐田','赤湾','大铲湾','南沙','广州','上海','宁波','厦门','福州','青岛','天津','大连','连云港','太仓','南京','武汉','重庆','中山','佛山','珠海','汕头','香港','高雄','基隆','台中','台北']);
 /* 费用关键词：命中就不当运价行 */
-const FEE_KW = /亏仓|亏舱|取消费|超重费|重柜费|附加费|杂费|还箱费|还柜费|滞箱费|修箱费|洗箱费|堆存费|退关费|\b(DROPOFF|MANIFEST|EOO|EOD|CCC|AMS|WFG|THC|ENS|DTT|ISPS|BAF|CAF|LSS|PSS|GRI|LOCAL)\b|DROP\s*OFF|码头费|文件费|订舱费|报关费|拖车费/i;
+const FEE_KW = /亏仓|亏舱|取消费|超重费|重柜费|附加费|杂费|还箱费|还柜费|滞箱费|修箱费|洗箱费|堆存费|退关费|电放|OWS|\b(DROPOFF|MANIFEST|EOO|EOD|CCC|AMS|WFG|THC|ENS|DTT|ISPS|BAF|CAF|LSS|PSS|GRI|LOCAL)\b|DROP\s*[- ]?\s*OFF|码头费|文件费|订舱费|报关费|拖车费/i;
 /* 带港口又带双档千位价：这是运价行，不是费用行 */
 const looksLikeRate = line => portsIn(line).length > 0 &&
   (/(?:USD|CNY|RMB|EUR)?\s*[1-9]\d{3,5}\s*\/\s*[1-9]\d{3,5}/.test(line) || /\d{3,6}\s*\/\s*(40|45)\s*(HQ|HC|GP)?/i.test(line));
@@ -1219,7 +1220,7 @@ function parseStream(lines, seed) {
   return { recs: out.filter(r => r.p20 !== '' || r.p40 !== '' || r.air !== '' || (r.note && (r.pol || r.pod))), lane: lane };
 }
 
-/* ---------- 表格粘贴（Excel / 网页表格复制出来的 TAB 分隔） ---------- */
+/* ---------- 表格（Excel / 网页表格复制，或拖入 .xlsx/.xls/.csv） ---------- */
 const GRID_FIELDS = [
   [/^(POD|目的港|卸货港)/, 'pod'],
   [/^(POL|起运港|装货港)/, 'pol'],
@@ -1231,44 +1232,53 @@ const GRID_FIELDS = [
   [/^(T\s*\/?\s*T|TT|航程|TRANSIT|中转)/, 'lane'],
   [/^LSS/, 'lss'],
   [/^(VALID|VALIDITY|有效期)/, 'valid'],
-  [/^(REMARK|NOTE|备注)/, 'remark']
+  [/^(REMARK|NOTE|备注)/, 'remark'],
+  [/^(BOOKING|订舱|同行)/, 'party']
 ];
+function gridHeader(cells) {
+  const m = {}; let n = 0;
+  cells.forEach((c, j) => {
+    const k = String(c).trim().toUpperCase().replace(/\s+/g, ' ');
+    if (!k) return;
+    GRID_FIELDS.forEach(([re, f]) => { if (m[f] === undefined && re.test(k)) { m[f] = j; n++; } });
+  });
+  /* 表头里 CARRIER 位置被写成了某个船司名（常见笔误）：按第 6 列补位 */
+  if (n >= 4 && m.carrier === undefined && m.p20 !== undefined) m.carrier = 5;
+  return n >= 4 ? m : null;
+}
 function looksLikeGrid(text) {
   if (!/\t/.test(text)) return false;
-  let best = 0;
-  String(text).split(/\r?\n/).slice(0, 6).forEach(l => {
-    let n = 0;
-    l.split('\t').forEach(c => {
-      const k = c.trim().toUpperCase().replace(/\s+/g, ' ');
-      if (k && GRID_FIELDS.some(([re]) => re.test(k))) n++;
-    });
-    best = Math.max(best, n);
-  });
-  return best >= 4;
+  return String(text).split(/\r?\n/).slice(0, 6).some(l => gridHeader(l.split('\t')));
 }
-function gridDate(s) {
-  return String(s || '').replace(/^(CLS\s*\/\s*ETD|ETD\s*\/\s*CLS|CLS|ETD|VALIDITY|VALID)\s*\/?\s*/i, '').replace(/\s+/g, '');
+function gridDateCell(raw) {
+  const s = String(raw == null ? '' : raw).trim();
+  if (!s) return null;
+  const m = s.match(/^(CLS|ETD)\s*\/?\s*([\s\S]+)$/i);
+  const kind = m ? m[1].toUpperCase() : '';
+  let v = (m ? m[2] : s).replace(/\s+/g, '');
+  if (/^[一二三四五六日周]/.test(v)) return null;
+  let mm = v.match(/^(\d{1,2})[.\-\/](\d{1,2})[.\-\/](\d{1,2})$/);
+  if (mm) v = mm[1] + '.' + mm[2];
+  mm = v.match(/^(\d{1,2})[.\-\/](\d{1,2})/);
+  if (!mm) return null;
+  return { kind: kind, v: p2(mm[1]) + '.' + p2(mm[2]) };
 }
-function parseGrid(text) {
-  const rows = String(text).replace(/\r/g, '').split('\n').map(l => l.split('\t'));
+function parseGridRows(rows) {
   let hi = -1, cmap = {};
-  rows.forEach((cells, i) => {
-    if (hi >= 0) return;
-    const m = {}; let n = 0;
-    cells.forEach((c, j) => {
-      const k = String(c).trim().toUpperCase().replace(/\s+/g, ' ');
-      if (!k) return;
-      GRID_FIELDS.forEach(([re, f]) => { if (m[f] === undefined && re.test(k)) { m[f] = j; n++; } });
-    });
-    if (n >= 4) { hi = i; cmap = m; }
-  });
-  if (hi < 0) return null;
+  for (let i = 0; i < Math.min(rows.length, 8); i++) {
+    const m = gridHeader(rows[i] || []);
+    if (m) { hi = i; cmap = m; break; }
+  }
+  if (hi < 0) return [];
   const out = [];
   let podCarry = '';
   for (let i = hi + 1; i < rows.length; i++) {
-    const cells = rows[i];
+    const cells = rows[i] || [];
     if (!cells.some(c => String(c).trim())) continue;
     const at = f => cmap[f] === undefined ? '' : String(cells[cmap[f]] == null ? '' : cells[cmap[f]]).trim();
+    const n20 = at('p20').replace(/[^\d.]/g, '');
+    const n40 = (at('p40hq') || at('p40gp')).replace(/[^\d.]/g, '');
+    if (!n20 && !n40) continue;
     const r = blankRate();
     const pol = at('pol');
     if (pol) { const h = laneHits(pol)[0]; r.pol = h ? h.obj[1] : (portEN(cleanPort(pol)) || cleanPort(pol)); }
@@ -1276,32 +1286,57 @@ function parseGrid(text) {
     if (pod) podCarry = pod; else pod = podCarry;
     if (pod) { const h = laneHits(pod)[0]; r.pod = h ? h.obj[1] : (portEN(cleanPort(pod)) || cleanPort(pod)); }
     const car = at('carrier');
-    if (car) { const c = carrierIn(car); r.carrier = c ? c.name : car.replace(/\s+/g, ' '); }
-    const n20 = at('p20').replace(/[^\d.]/g, '');
-    const n40 = (at('p40hq') || at('p40gp')).replace(/[^\d.]/g, '');
+    if (car) { const c = carrierIn(car); r.carrier = c ? c.name : car.replace(/\s+/g, ' ').trim(); }
     if (n20) r.p20 = num(n20);
     if (n40) r.p40 = num(n40);
-    const dt = gridDate(at('date'));
-    if (dt) { r.etdMode = 'ETD'; r.etd = normDate(dt); }
+    const dcell = gridDateCell(at('date'));
+    if (dcell) { if (dcell.kind === 'CLS') r.cls = dcell.v; else { r.etdMode = 'ETD'; r.etd = dcell.v; } }
+    const vcell = at('valid');
+    if (!r.etd && !r.cls) {
+      const vds = vcell.match(/\d{1,2}[.\-\/]\d{1,2}/g) || [];
+      if (vds.length >= 2) { r.etdMode = 'VALID'; r.etd = normDate(vds[0]) + '-' + normDate(vds[1]); }
+      else if (vds.length === 1) { r.etdMode = 'VALID'; r.etd = normDate(vds[0]); }
+    }
     const lane = at('lane');
     if (lane) {
       const hs = laneHits(lane);
-      if (hs.length) r.via = hs[hs.length - 1].obj[1];
-      else if (/中转|转/.test(lane)) joinNote(r, lane);
+      if (hs.length) r.via = hs[0].obj[1];
+      else {
+        const clean = lane.replace(/中转港口|中转|转|VIA/gi, '').replace(/[：:]/g, ' ').trim();
+        if (clean) joinNote(r, clean);
+      }
     }
-    if (!r.etd) { const v = gridDate(at('valid')); if (v) { r.etdMode = 'VALID'; r.etd = normDate(v); } }
     const rem = at('remark');
     if (rem) {
-      const fd = rem.match(/(\d{1,3})\s*天?\s*FREE\s*(?:TIME|DAYS?)?/i);
-      if (fd) r.fd = fd[1];
-      const left = rem.replace(/(\d{1,3})\s*天?\s*FREE\s*(?:TIME|DAYS?)?/i, '').trim();
-      if (left) joinNote(r, left);
+      let rest = rem;
+      const fd = rest.match(/(\d{1,3})\s*天?\s*FREE\s*(?:TIME|DAYS?)?/i);
+      if (fd) { r.fd = fd[1]; rest = rest.replace(fd[0], ' '); }
+      rest.split(/[;；]/).map(x => x.trim()).filter(Boolean).forEach(part => {
+        if (FEE_KW.test(part) && /\d/.test(part)) r.charges.push(feeOf(part));
+        else joinNote(r, part);
+      });
     }
     const lss = at('lss');
     if (/\d/.test(lss)) { r.charges.push(feeOf('LSS ' + lss)); joinNote(r, 'LSS ' + lss); }
-    if (r.p20 !== '' || r.p40 !== '') out.push(r);
+    const party = at('party');
+    if (party) r.source = party;
+    /* 备注类单元格里藏的附加费（表头未必规范，如 MBL 列里写 Drop-off / OWS） */
+    const skipCols = [cmap.p20, cmap.p40hq, cmap.p40gp, cmap.date, cmap.valid, cmap.lss, cmap.pol, cmap.pod, cmap.remark, cmap.lane];
+    cells.forEach((cell, j) => {
+      if (skipCols.indexOf(j) >= 0) return;
+      const t = String(cell == null ? '' : cell).trim();
+      if (t.length < 4 || !/\d/.test(t) || !FEE_KW.test(t)) return;
+      const f = feeOf(t);
+      if (!f.amt && !f.a20 && !f.a40) return;
+      if (r.charges.some(x => x.code === f.code && x.amt === f.amt && x.a20 === f.a20 && x.a40 === f.a40)) return;
+      r.charges.push(f);
+    });
+    out.push(r);
   }
   return out;
+}
+function parseGrid(text) {
+  return parseGridRows(String(text).replace(/\r/g, '').split('\n').map(l => l.split('\t')));
 }
 
 function parseText(text) {
@@ -1403,13 +1438,24 @@ document.addEventListener('keydown', e => {
 /* ---------- 录入 ---------- */
 let PARSED = [];
 const P_COLS = [
-  ['carrier', 'Carrier', 11], ['pol', 'POL', 9], ['pod', 'POD', 10],
+  ['carrier', 'Carrier', 11], ['pol', 'POL', 10], ['pod', 'POD', 10],
   ['p20', '20GP', 6], ['p40', '40HQ', 6], ['air', 'Air', 4], ['etdMode', 'Type', 7],
-  ['etd', 'Date', 10], ['tt', 'TT', 4], ['fd', 'Free', 4], ['note', 'Note', 11],
+  ['etd', 'Date', 10], ['tt', 'TT', 4], ['fd', 'Free', 4], ['note', 'Note', 10],
   ['scope', 'Scope', 8]
 ];
 const SCOPE_CANON = { origin: 'Origin', destination: 'Destination', ows: 'OWS', demurrage: 'Demurrage', detention: 'Detention', customs: 'Customs' };
 function canonScope(s) { const k = String(s || '').trim(); return SCOPE_CANON[k.toLowerCase()] || k; }
+function chargeText(c) {
+  if (!c) return '';
+  const NICE = { 'DROP-OFF': 'Drop-off', 'DROP OFF': 'Drop-off', 'DROPOFF': 'Drop-off' };
+  const code = NICE[c.code] || c.code || 'Surcharge';
+  const ccy = String(c.ccy || 'USD').toUpperCase();
+  let amt = '';
+  if (c.a20 !== '' && c.a20 != null || c.a40 !== '' && c.a40 != null) amt = [c.a20, c.a40].filter(x => x !== '' && x != null).join('/');
+  else amt = c.amt;
+  if (amt === '' || amt == null) return c.raw || code;
+  return code + ' ' + ccy + amt + (c.unit ? '/' + c.unit : '');
+}
 function rowAmount(r) {
   const cur = String(r.curr || 'USD').toUpperCase();
   const sea = [r.p20, r.p40].map(x => String(x == null ? '' : x).trim()).filter(Boolean).join('/');
@@ -1543,6 +1589,95 @@ function parseNow(silent) {
   else toast(PARSED.length ? PARSED.length + ' rows — check and save' : 'Nothing parsed — add manually');
   return PARSED;
 }
+/* ---------- 拖入文件：.xlsx / .xls / .csv ---------- */
+let XLSX_P = null;
+function loadXLSX() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (XLSX_P) return XLSX_P;
+  const urls = [
+    'https://fastly.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
+  ];
+  XLSX_P = new Promise((res, rej) => {
+    let i = 0;
+    const next = () => {
+      if (i >= urls.length) { rej(new Error('reader failed')); return; }
+      const s = document.createElement('script');
+      s.src = urls[i++];
+      s.onload = () => window.XLSX ? res(window.XLSX) : next();
+      s.onerror = next;
+      document.head.appendChild(s);
+    };
+    next();
+  });
+  return XLSX_P;
+}
+function dedupeRatesList(list) {
+  const seen = {}, out = [];
+  list.forEach(r => {
+    const k = [r.carrier, r.pol, r.pod, r.via, r.p20, r.p40, r.etd, r.cls].join('|');
+    if (seen[k]) return;
+    seen[k] = 1; out.push(r);
+  });
+  return out;
+}
+function setParsedFromFile(recs, label) {
+  PARSED = recs.map(r => { r._pol0 = r.pol; r._pod0 = r.pod; return r; });
+  LAST_TXT = '';
+  $('#paste').value = '';
+  renderPreview();
+  toast(PARSED.length + ' rows from ' + label);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+async function ingestFile(file) {
+  const name = (file && file.name) || 'file';
+  const lower = name.toLowerCase();
+  if (/\.(csv|txt|tsv)$/.test(lower)) {
+    const buf = await file.arrayBuffer();
+    let txt = new TextDecoder('utf-8').decode(buf);
+    if (/\uFFFD/.test(txt)) { try { txt = new TextDecoder('gb18030').decode(buf); } catch (e) {} }
+    $('#paste').value = txt;
+    parseNow(true);
+    return;
+  }
+  if (/\.(xlsx|xlsm|xlsb|xls)$/.test(lower)) {
+    toast('Reading ' + name + '…');
+    let XLSX;
+    try { XLSX = await loadXLSX(); }
+    catch (e) { toast('Could not load the spreadsheet reader — check network'); return; }
+    let wb;
+    try {
+      const buf = await file.arrayBuffer();
+      wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
+    } catch (e) { toast('Could not read ' + name); return; }
+    let recs = [];
+    wb.SheetNames.forEach(sn => {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, blankrows: false, defval: '' });
+      recs = recs.concat(parseGridRows(rows));
+    });
+    recs = dedupeRatesList(recs);
+    if (!recs.length) { toast('No rate table found in ' + name); return; }
+    setParsedFromFile(recs, name);
+    return;
+  }
+  toast('Drop .xlsx, .xls or .csv');
+}
+(function initDrop() {
+  const dz = $('#v-in');
+  if (!dz) return;
+  let depth = 0;
+  const hasFiles = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') >= 0;
+  dz.addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); depth++; dz.classList.add('drop'); });
+  dz.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); dz.classList.add('drop'); });
+  dz.addEventListener('dragleave', e => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) dz.classList.remove('drop'); });
+  dz.addEventListener('drop', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); depth = 0; dz.classList.remove('drop');
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) ingestFile(f);
+  });
+})();
+
 /* 改 POL/POD/Source 立即覆盖到当前预览，不用重新粘一次 */
 function applyBar() {
   if (!PARSED.length) return;
@@ -1623,15 +1758,18 @@ $('#btnSaveRows').onclick = () => {
       if (r.p20 !== '' && String(ex.p20) !== String(r.p20)) ex.prev20 = ex.p20;
       Object.assign(ex, mergeFields(ex, {
         p20: r.p20, p40: r.p40, air: r.air,
-        etdMode: r.etd === '' ? '' : r.etdMode, etd: r.etd,
-        tt: r.tt, fd: r.fd, note: r.note, source: r.source
+        etdMode: r.etd === '' ? '' : r.etdMode, etd: r.etd, cls: r.cls,
+        validFrom: r.validFrom, validTo: r.validTo,
+        tt: r.tt, fd: r.fd, note: r.note, source: r.source,
+        charges: (r.charges && r.charges.length) ? r.charges.slice() : undefined
       }), { ts: Date.now() });
       ids.push(ex.id); upd++;
     } else {
       const nr = {
         id: uid(), carrier: r.carrier, pol: r.pol, pod: r.pod, curr: r.curr || 'USD',
-        p20: r.p20, p40: r.p40, air: r.air, etdMode: r.etdMode, etd: r.etd, tt: r.tt, fd: r.fd,
-        note: r.note, source: r.source, ts: Date.now()
+        p20: r.p20, p40: r.p40, air: r.air, etdMode: r.etdMode, etd: r.etd, cls: r.cls,
+        validFrom: r.validFrom, validTo: r.validTo, tt: r.tt, fd: r.fd,
+        note: r.note, source: r.source, charges: (r.charges || []).slice(), ts: Date.now()
       };
       S.rates.unshift(nr); ids.push(nr.id); add++;
     }
@@ -1928,6 +2066,7 @@ function blockOf(it) {
   const ttv = dv(it.r.tt), fdv = dv(it.r.fd);
   if (ttv) L.push('TT ' + ttv + ' days');
   if (fdv) L.push(fdv + ' free days');
+  (it.r.charges || []).forEach(c => { const t = chargeText(c); if (t) L.push(t); });
   if ($('#qNote').checked && it.r.note) L.push(it.r.note);
   return L.join('\n');
 }
@@ -2720,11 +2859,11 @@ function isoLocal(ts) {
   return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
 }
 function toCSV() {
-  const head = ['Carrier', 'POL', 'POD', 'Currency', '20GP', '40HQ', 'Air', 'Type', 'Date', 'TT', 'Free', 'Note', 'Source', 'Saved'];
+  const head = ['Carrier', 'POL', 'POD', 'Currency', '20GP', '40HQ', 'Air', 'Type', 'Date', 'CLS', 'TT', 'Free', 'Note', 'Surcharges', 'Source', 'Saved'];
   const rows = S.rates.slice().sort((a, b) => (a.pol + a.pod).localeCompare(b.pol + b.pod) || (num(a.p40 || a.p20) || 1e9) - (num(b.p40 || b.p20) || 1e9));
   const out = [head.join(',')];
   rows.forEach(r => out.push([r.carrier, r.pol, r.pod, r.curr || 'USD', r.p20, r.p40, r.air,
-    r.etdMode || 'ETD', r.etd, r.tt, r.fd, r.note, r.source, isoLocal(r.ts)].map(csvCell).join(',')));
+    r.etdMode || 'ETD', r.etd, r.cls, r.tt, r.fd, r.note, (r.charges || []).map(chargeText).filter(Boolean).join(' | '), r.source, isoLocal(r.ts)].map(csvCell).join(',')));
   return out.join('\r\n');
 }
 $('#btnExport').onclick = e => { e.stopPropagation(); $('#expMenu').classList.toggle('hidden'); };
@@ -2867,9 +3006,9 @@ function csvToRates(txt) {
     carrier: at(['carrier', 'line', 'shippingline']), pol: at(['pol', 'origin', 'from']), pod: at(['pod', 'destination', 'to']),
     curr: at(['currency', 'curr', 'ccy']), p20: at(['20gp', '20', '20ft', '20dv', '20dry']),
     p40: at(['40hq', '40', '40ft', '40hc', '40gp', '40dry']), air: at(['air', 'airkg', 'airfreight', 'kgs']),
-    type: at(['type', 'etdmode']), date: at(['date', 'etd', 'etdvalid', 'valid']),
+    type: at(['type', 'etdmode']), date: at(['date', 'etd', 'etdvalid', 'valid']), cls: at(['cls', 'closing', 'cutoff', 'closingdate']),
     tt: at(['tt', 'transit', 'transittime']), fd: at(['free', 'freedays', 'freedemurrage']),
-    note: at(['note', 'notes', 'remark']), source: at(['source', 'vendor', 'contact']), saved: at(['saved', 'updated', 'timestamp', 'ts'])
+    note: at(['note', 'notes', 'remark']), surch: at(['surcharges', 'surcharge', 'charges', 'surch']), source: at(['source', 'vendor', 'contact']), saved: at(['saved', 'updated', 'timestamp', 'ts'])
   };
   if (I.carrier < 0 && I.pol < 0) return [];
   return rows.slice(1).map(c => {
@@ -2884,8 +3023,10 @@ function csvToRates(txt) {
     return {
       id: uid(), carrier: g('carrier').toUpperCase(), pol: g('pol'), pod: g('pod'),
       curr: (g('curr') || 'USD').toUpperCase(), p20: digits(g('p20')), p40: digits(g('p40')), air: digits(g('air')),
-      etdMode: mode || 'ETD', etd: date, tt: digits(g('tt')), fd: digits(g('fd')),
-      note: g('note'), source: g('source'), ts: ts || 0
+      etdMode: mode || 'ETD', etd: date, cls: g('cls'), tt: digits(g('tt')), fd: digits(g('fd')),
+      note: g('note'), source: g('source'),
+      charges: g('surch') ? g('surch').split('|').map(x => x.trim()).filter(Boolean).map(feeOf) : [],
+      ts: ts || 0
     };
   }).filter(r => (r.carrier || r.pol) && (r.p20 || r.p40 || r.air));
 }
@@ -2902,15 +3043,17 @@ function dedupeRates() {
     if (!ex) { byKey.set(k, r); keep.push(r); return; }
     if (num(r.ts) >= num(ex.ts)) {
       if (r.p40 !== '' && String(r.p40) !== String(ex.p40)) { ex.prev40 = ex.p40; ex.prev20 = ex.p20; }
-      ['p20', 'p40', 'air', 'etd', 'tt', 'fd', 'note', 'source'].forEach(f => {
+      ['p20', 'p40', 'air', 'etd', 'cls', 'tt', 'fd', 'note', 'source'].forEach(f => {
         if (r[f] !== '' && r[f] != null) ex[f] = r[f];
       });
+      if (r.charges && r.charges.length) ex.charges = r.charges.slice();
       if (r.etd) ex.etdMode = r.etdMode || ex.etdMode;
       ex.ts = num(r.ts);
     } else {
-      ['p20', 'p40', 'air', 'etd', 'tt', 'fd', 'note', 'source'].forEach(f => {
+      ['p20', 'p40', 'air', 'etd', 'cls', 'tt', 'fd', 'note', 'source'].forEach(f => {
         if ((ex[f] === '' || ex[f] == null) && r[f] !== '' && r[f] != null) ex[f] = r[f];
       });
+      if ((!ex.charges || !ex.charges.length) && r.charges && r.charges.length) ex.charges = r.charges.slice();
     }
     merged++;
   });
