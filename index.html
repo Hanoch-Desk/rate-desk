@@ -451,7 +451,7 @@ td input.cell.bad{border-color:rgba(215,0,21,.55);background:rgba(215,0,21,.04);
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 /* ---------- 基础 ---------- */
-const VERSION = 'v0.5.0';
+const VERSION = 'v0.5.1';
 const $ = s => document.querySelector(s);
 $('#appVer').textContent = VERSION;
 const $$ = s => Array.from(document.querySelectorAll(s));
@@ -1019,7 +1019,7 @@ function parseLabeled(lines) {
   lines.forEach(raw => String(raw).split(/[;；]/).forEach(seg => {
     const l = seg.trim();
     if (!l) return;
-    if (FEE_KW.test(l) && !looksLikeRate(l)) { r.charges.push(feeOf(l)); joinNote(r, feeText(l)); return; }
+    if (FEE_KW.test(l) && /\d/.test(l) && !looksLikeRate(l)) { r.charges.push(feeOf(l)); joinNote(r, feeText(l)); return; }
     const pr = rateScan(l);
     if (pr.p20 !== undefined || pr.p40 !== undefined) {
       if (pr.p20 !== undefined) r.p20 = pr.p20;
@@ -1070,7 +1070,7 @@ function parseDense(line) {
     .replace(/[|,;:+=·\/$￥]+/g, ' ').replace(/[号日开截起还]/g, ' ').replace(/\s+/g, ' ').trim();
   if (sail && r.etd && sail !== r.etd) joinNote(r, 'ETD ' + sail);
   if (left) joinNote(r, left);
-  fees.forEach(f => { r.charges.push(feeOf(f)); joinNote(r, f); });
+  fees.forEach(f => { if (/\d/.test(f)) { r.charges.push(feeOf(f)); } joinNote(r, f); });
   return r;
 }
 
@@ -1125,7 +1125,7 @@ function parseStream(lines, seed) {
     }
 
     /* 费用行 */
-    if (FEE_KW.test(line) && !looksLikeRate(line)) { const r = live(); const c = carrierOf(line); if (c && !r.carrier) r.carrier = c.name; const t = feeText(line); r.charges.push(feeOf(line)); joinNote(r, t); return; }
+    if (FEE_KW.test(line) && /\d/.test(line) && !looksLikeRate(line)) { const r = live(); const c = carrierOf(line); if (c && !r.carrier) r.carrier = c.name; const t = feeText(line); r.charges.push(feeOf(line)); joinNote(r, t); return; }
 
     /* 免用箱 */
     if (/^(免用箱|免箱期|FREETIME|FREE\s*TIME)/i.test(line)) {
@@ -1331,6 +1331,7 @@ function parseGridRows(rows) {
       if (r.charges.some(x => x.code === f.code && x.amt === f.amt && x.a20 === f.a20 && x.a40 === f.a40)) return;
       r.charges.push(f);
     });
+    r._grid = true;
     out.push(r);
   }
   return out;
@@ -1453,7 +1454,7 @@ function chargeText(c) {
   let amt = '';
   if (c.a20 !== '' && c.a20 != null || c.a40 !== '' && c.a40 != null) amt = [c.a20, c.a40].filter(x => x !== '' && x != null).join('/');
   else amt = c.amt;
-  if (amt === '' || amt == null) return c.raw || code;
+  if (amt === '' || amt == null) return '';
   return code + ' ' + ccy + amt + (c.unit ? '/' + c.unit : '');
 }
 function rowAmount(r) {
@@ -1761,7 +1762,7 @@ $('#btnSaveRows').onclick = () => {
         etdMode: r.etd === '' ? '' : r.etdMode, etd: r.etd, cls: r.cls,
         validFrom: r.validFrom, validTo: r.validTo,
         tt: r.tt, fd: r.fd, note: r.note, source: r.source,
-        charges: (r.charges && r.charges.length) ? r.charges.slice() : undefined
+        charges: (r.charges && r.charges.length) ? r.charges.slice() : (r._grid ? [] : undefined)
       }), { ts: Date.now() });
       ids.push(ex.id); upd++;
     } else {
@@ -1769,7 +1770,7 @@ $('#btnSaveRows').onclick = () => {
         id: uid(), carrier: r.carrier, pol: r.pol, pod: r.pod, curr: r.curr || 'USD',
         p20: r.p20, p40: r.p40, air: r.air, etdMode: r.etdMode, etd: r.etd, cls: r.cls,
         validFrom: r.validFrom, validTo: r.validTo, tt: r.tt, fd: r.fd,
-        note: r.note, source: r.source, charges: (r.charges || []).slice(), ts: Date.now()
+        note: r.note, source: r.source, charges: (r.charges || []).slice(), _grid: !!r._grid, ts: Date.now()
       };
       S.rates.unshift(nr); ids.push(nr.id); add++;
     }
@@ -3035,6 +3036,13 @@ function csvToRates(txt) {
 const rateKey = r => [normKey(r.carrier), normKey(r.pol), normKey(r.pod), (r.curr || 'USD').toUpperCase()].join('¦');
 /* 一次性归并历史里拼法不同的重复行：CMA CGM / CMA-CGM、LOS ANGELES / Los-Angeles */
 function dedupeRates() {
+  /* 老数据里的短代码（NB / SH / NSA…）先归一到正式港名，否则同一条航线会裂成两行 */
+  let aliasFixed = 0;
+  S.rates.forEach(r => {
+    const p = portEN(r.pol), d = portEN(r.pod);
+    if (p && p !== r.pol) { r.pol = p; aliasFixed++; }
+    if (d && d !== r.pod) { r.pod = d; aliasFixed++; }
+  });
   const byKey = new Map(), keep = [];
   let merged = 0;
   S.rates.forEach(r => {
@@ -3047,6 +3055,7 @@ function dedupeRates() {
         if (r[f] !== '' && r[f] != null) ex[f] = r[f];
       });
       if (r.charges && r.charges.length) ex.charges = r.charges.slice();
+      else if (r._grid) ex.charges = [];
       if (r.etd) ex.etdMode = r.etdMode || ex.etdMode;
       ex.ts = num(r.ts);
     } else {
@@ -3059,7 +3068,7 @@ function dedupeRates() {
   });
   if (merged) S.rates = keep;
   /* 船司与港口的写法统一成出现最多的那种，免得下拉和报价里两种拼法并存 */
-  let changed = merged;
+  let changed = merged + aliasFixed;
   changed += canonSpell('carrier');
   changed += canonSpell('pol');
   changed += canonSpell('pod');

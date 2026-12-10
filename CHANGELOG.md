@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.5.1 — 2026-12-10
+
+Ghost surcharge fix, prompted by a quote showing `电放费` on a lane where the source sheet has none.
+
+- A fee keyword with **no amount** (a bare `电放费` / `AMS` / `LOCAL` line in a paste, or "运费包括 drop off") is no longer stored as a charge — it stays in the note. Previously it became an amount-less charge and printed as a bare fee name in the customer quote.
+- Amount-less charges already stored in old rate books are skipped in quote text and CSV, so legacy ghosts disappear without touching the data.
+- Re-importing a spreadsheet now **replaces** the surcharge set of an overwritten carrier+lane row (the sheet is authoritative); a price-only text paste still keeps known fees.
+- Load-time dedupe normalises port short codes (`NB`, `SH`, `NSA`…) to full names first, so one lane can no longer split into two rows / two lane headers.
+
 ## v0.5.0 — 2026-12-10
 
 End-to-end audit with a live 6-sheet carrier workbook (`中东红海价格表12.4.xls`, 141 rows).
