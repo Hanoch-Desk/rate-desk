@@ -678,7 +678,7 @@ const PORTS = [
 ['曼谷','Bangkok','BKK'],['马尼拉','Manila','MNL'],['雅加达','Jakarta','JKT'],['巴生','Port Klang','PKG'],
 ['槟城','Penang','PEN'],['科伦坡','Colombo','CMB'],['加尔各答','Kolkata','CCU'],['钦奈','Chennai','MAA'],
 ['杰贝阿里','Jebel Ali','JEA'],['迪拜','Dubai','DXB'],['达曼','Dammam','DMM'],['吉达','Jeddah','JED'],
-['吉大港','Chittagong','CTG'],['法坎','Khor Fakkan','KFK'],
+['吉大港','Chittagong','CTG'],['法坎','Khor Fakkan','KFK'],['苏科纳','Ain Sokhna','SOK'],['那瓦舍瓦','Nhava Sheva','JNP'],
 ['悉尼','Sydney','SYD'],['墨尔本','Melbourne','MEL'],['布里斯班','Brisbane','BNE'],['弗里曼特尔','Fremantle','FRE'],
 ['东京','Tokyo','TYO'],['横滨','Yokohama','YOK'],['神户','Kobe','UKB'],['大阪','Osaka','OSA'],
 ['名古屋','Nagoya','NGO'],['釜山','Busan','PUS'],['仁川','Incheon','INC'],
@@ -706,7 +706,7 @@ PORTS.forEach(p => {
 });
 ALIAS.sort((a, b) => b.key.length - a.key.length);
 /* 补充别名：同一港口的不同写法 */
-[['FAKKAN', 'Khor Fakkan'], ['KHORFAKKAN', 'Khor Fakkan'], ['CHATTOGRAM', 'Chittagong'], ['GAOMING', 'Gaoming'], ['YT', 'Yantian']].forEach(([k, n]) => {
+[['FAKKAN', 'Khor Fakkan'], ['KHORFAKKAN', 'Khor Fakkan'], ['CHATTOGRAM', 'Chittagong'], ['GAOMING', 'Gaoming'], ['YT', 'Yantian'], ['SOKHNA', 'Ain Sokhna'], ['JNPT', 'Nhava Sheva']].forEach(([k, n]) => {
   const o = PORTS.find(p => p[1] === n);
   if (o) ALIAS.push({ key: k, word: true, obj: o });
 });
@@ -740,6 +740,7 @@ const CARRIERS = [
 ['COSCO', ['COSCO','COSCON','中远']],
 ['OOCL', ['OOCL','东方海外']],
 ['CUL', ['CUL','CULINES','中联航运','中联']],
+['ESL', ['ESL','EMIRATES','阿联酋航运']],
 ['PIL', ['PIL','PACIFIC INTERNATIONAL','太平船务']],
 ['EVERGREEN', ['EVERGREEN','EMC','长荣']],
 ['ONE', ['ONE','OCEAN NETWORK']],
@@ -789,7 +790,7 @@ function normDate(s) {
 }
 const DATE_V = '(\\d{4}[.\\-\\/]\\d{1,2}[.\\-\\/]\\d{1,2}|\\d{1,2}[.\\-\\/]\\d{1,2}|(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|SEPT|OCT|NOV|DEC)\\.?\\s*\\d{1,2})';
 
-/* 中国起运港：没有上下文时，中国港口优先当 POL，海外港口优先当 POD */
+const DATE_NC = DATE_V.replace(/^\(/, '').replace(/\)$/, '');
 const CN_PORTS = new Set(['深圳','蛇口','盐田','赤湾','南沙','广州','上海','宁波','厦门','福州','青岛','天津','大连','连云港','太仓','南京','武汉','重庆','中山','佛山','珠海','汕头','香港','高雄','基隆','台中','台北']);
 /* 费用关键词：命中就不当运价行 */
 const FEE_KW = /亏仓|亏舱|取消费|超重费|重柜费|附加费|杂费|\b(DROPOFF|MANIFEST|EOO|EOD|CCC|AMS|WFG|THC|ENS|ISPS|BAF|CAF|LSS|PSS|GRI|LOCAL)\b|DROP\s*OFF|码头费|文件费|订舱费|报关费|拖车费/i;
@@ -799,7 +800,7 @@ const CITY_T = { '深圳': ['蛇口', '盐田', '赤湾'], '广州': ['南沙'],
 function prepLines(text) {
   return String(text || '').replace(/\u00a0/g, ' ')
     .split(/\r?\n/)
-    .map(l => l.split('##')[0].replace(/：/g, ':').replace(/[－—–]/g, '-').replace(/\s+/g, ' ').trim())
+    .map(l => l.split('##')[0].replace(/：/g, ':').replace(/[－—–]/g, '-').replace(/\/{2,}/g, '/').replace(/\s+/g, ' ').trim())
     .filter(l => l && !/^[-=·*]{2,}$/.test(l));
 }
 const money = s => num(String(s).replace(/,/g, ''));
@@ -814,7 +815,7 @@ function laneHits(line) {
   keep.forEach(h => {
     const after = line.slice(h.i + h.len, h.i + h.len + 4).toUpperCase();
     const before = line.slice(Math.max(0, h.i - 4), h.i).toUpperCase();
-    h.via = /^(中转|转|VIA|经)/.test(after) || /(中转|经|VIA)\s*$/.test(before);
+    h.via = /^(中转|转|VIA|经)/.test(after) || /(中转|经|VIA)\s*:?\s*$/.test(before);
   });
   return keep;
 }
@@ -877,6 +878,8 @@ function dateScan(line) {
   let s = ' ' + line + ' ';
   const out = {};
   let m;
+  m = s.match(new RegExp('(' + DATE_NC + ')\\s*[-~]\\s*(' + DATE_NC + ')'));
+  if (m) { out.validFrom = normDate(m[1]); out.validTo = normDate(m[2]); s = s.replace(m[0], ' '); }
   m = s.match(new RegExp('(?:CLS\\s*:?\\s*' + DATE_V + '|' + DATE_V + '\\s*(?:CLS|截关|截))', 'i'));
   if (m) { out.cls = normDate((m[1] || m[2] || '').replace(/(CLS|截关|截)/i, '').trim()); s = s.replace(m[0], ' '); }
   m = s.match(new RegExp('(?:ETD\\s*:?\\s*' + DATE_V + '|' + DATE_V + '\\s*开)', 'i'));
@@ -1043,6 +1046,8 @@ function parseStream(lines) {
   lines.forEach(line => {
     if (/^\d{1,2}[.、:：)]?$/.test(line)) return;
     if (/^注意\s*:?$/.test(line)) return;
+    /* 特别提醒 / 提醒 / 备注：只进备注，绝不新建行 */
+    if (/^(特别提醒|提醒|备注|说明)\s*:/.test(line)) { joinNote(live(), line.replace(/^[^:]*:\s*/, '')); return; }
 
     /* 一行密排：SZX - MIA;USD5400/6800+CCC22/44USD+... */
     if (/[;；]/.test(line) && /\+/.test(line)) { const r = parseDense(line); syncLane(r); out.push(r); cur = r; return; }
@@ -1071,6 +1076,15 @@ function parseStream(lines) {
 
     /* 费用行 */
     if (FEE_KW.test(line)) { const r = live(); const t = feeText(line); r.charges.push(feeOf(line)); joinNote(r, t); return; }
+
+    /* 免用箱 */
+    if (/^(免用箱|免箱期|FREETIME|FREE\s*TIME)/i.test(line)) {
+      const r = live();
+      const fd = line.match(/(\d{1,3})\s*(?:DAYS?|天)/i);
+      if (fd) r.fd = fd[1];
+      joinNote(r, line);
+      return;
+    }
 
     let r = live();
     let rest = line;
@@ -1107,7 +1121,11 @@ function parseStream(lines) {
     /* 日期 */
     const ds = dateScan(rest);
     if (ds.cls) { r.cls = ds.cls; touched = true; }
-    if (ds.valid) { r.etdMode = 'VALID'; r.etd = ds.valid; touched = true; }
+    if (ds.validFrom) {
+      r.etdMode = 'VALID';
+      r.etd = [ds.validFrom, ds.validTo].map(x => x && x.length > 5 ? x.slice(5).replace(/-/g, '.') : x).filter(Boolean).join('-');
+      touched = true;
+    } else if (ds.valid) { r.etdMode = 'VALID'; r.etd = ds.valid; touched = true; }
     else if (ds.etd) { r.etd = ds.etd; r.etdMode = 'ETD'; touched = true; }
     rest = ds.rest;
 
@@ -1125,6 +1143,10 @@ function parseStream(lines) {
     /* 时效区间 7-10天 */
     m = rest.match(/(\d{1,2}\s*-\s*\d{1,2})\s*(?:DAYS?|天)/i);
     if (m) { r.tt = m[1].replace(/\s/g, ''); rest = rest.replace(m[0], ' '); touched = true; }
+    if (!r.tt) {
+      m = rest.match(/(\d{1,3})\s*(?:DAYS?|天)/i);
+      if (m && !/免用箱|免箱|FREE/i.test(line)) { r.tt = m[1]; rest = rest.replace(m[0], ' '); touched = true; }
+    }
 
     /* 免箱期 */
     m = rest.match(/(\d{1,3})\s*(?:FREE\s*DAYS?|DAYS?\s*FREE|天\s*免\s*箱?|天\s*FT|FT)/i);
