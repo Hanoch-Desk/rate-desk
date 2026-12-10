@@ -345,10 +345,10 @@ td input.cell.bad{border-color:rgba(215,0,21,.55);background:rgba(215,0,21,.04);
 <!-- ============ Entry ============ -->
 <section id="v-in" class="view on">
   <div class="batch">
-    <label class="fld"><span>POL</span><input id="bPol" class="w140" placeholder="Shenzhen"></label>
+    <label class="fld"><span>POL</span><input id="bPol" class="w140"></label>
     <span class="arrow">→</span>
-    <label class="fld"><span>POD</span><input id="bPod" class="w140" placeholder="Los Angeles"></label>
-    <label class="fld"><span>Source</span><input id="bSrc" class="w140" placeholder="Desk / Linda"></label>
+    <label class="fld"><span>POD</span><input id="bPod" class="w140"></label>
+    <label class="fld"><span>Source</span><input id="bSrc" class="w140"></label>
     <button class="btn quiet" id="btnManual">Add</button>
   </div>
 
@@ -396,7 +396,7 @@ td input.cell.bad{border-color:rgba(215,0,21,.55);background:rgba(215,0,21,.04);
 
   <div class="sec">
     <div class="bar tight">
-      <label class="fld"><span>Customer</span><input id="qCust" class="w180" placeholder="Pacific Rim Logistics"></label>
+      <label class="fld"><span>Customer</span><input id="qCust" class="w180"></label>
       <label class="fld"><span>Markup</span>
         <span class="inline">
           <select id="qMkType" class="w110"><option value="fixed">Per box</option><option value="pct">Percent</option></select>
@@ -1142,20 +1142,20 @@ $('#btnDropRows').onclick = () => { PARSED = []; renderPreview(); };
 function rowFields(r) {
   r = r || {};
   return '<div class="mgrid">' +
-    '<label class="fld"><span>Carrier</span><input id="m_carrier" value="' + esc(r.carrier) + '" placeholder="CMA"></label>' +
-    '<label class="fld"><span>POL</span><input id="m_pol" value="' + esc(r.pol) + '" placeholder="Shenzhen"></label>' +
-    '<label class="fld"><span>POD</span><input id="m_pod" value="' + esc(r.pod) + '" placeholder="Los Angeles"></label>' +
-    '<label class="fld"><span>20GP</span><input id="m_p20" class="mono" value="' + esc(r.p20) + '" placeholder="5800"></label>' +
-    '<label class="fld"><span>40HQ</span><input id="m_p40" class="mono" value="' + esc(r.p40) + '" placeholder="7100"></label>' +
-    '<label class="fld"><span>Air /KG</span><input id="m_air" class="mono" value="' + esc(r.air) + '" placeholder="9.4"></label>' +
+    '<label class="fld"><span>Carrier</span><input id="m_carrier" value="' + esc(r.carrier) + '"></label>' +
+    '<label class="fld"><span>POL</span><input id="m_pol" value="' + esc(r.pol) + '"></label>' +
+    '<label class="fld"><span>POD</span><input id="m_pod" value="' + esc(r.pod) + '"></label>' +
+    '<label class="fld"><span>20GP</span><input id="m_p20" class="mono" value="' + esc(r.p20) + '"></label>' +
+    '<label class="fld"><span>40HQ</span><input id="m_p40" class="mono" value="' + esc(r.p40) + '"></label>' +
+    '<label class="fld"><span>Air /KG</span><input id="m_air" class="mono" value="' + esc(r.air) + '"></label>' +
     '<label class="fld"><span>Date type</span><select id="m_etdMode">' +
       '<option value="ETD"' + (r.etdMode === 'VALID' ? '' : ' selected') + '>ETD</option>' +
       '<option value="VALID"' + (r.etdMode === 'VALID' ? ' selected' : '') + '>Valid until</option></select></label>' +
-    '<label class="fld"><span>Date</span><input id="m_etd" class="mono" value="' + esc(r.etd) + '" placeholder="12.13"></label>' +
-    '<label class="fld"><span>Transit</span><input id="m_tt" class="mono" value="' + esc(r.tt) + '" placeholder="43"></label>' +
-    '<label class="fld"><span>Free days</span><input id="m_fd" class="mono" value="' + esc(r.fd) + '" placeholder="21"></label>' +
+    '<label class="fld"><span>Date</span><input id="m_etd" class="mono" value="' + esc(r.etd) + '"></label>' +
+    '<label class="fld"><span>Transit</span><input id="m_tt" class="mono" value="' + esc(r.tt) + '"></label>' +
+    '<label class="fld"><span>Free days</span><input id="m_fd" class="mono" value="' + esc(r.fd) + '"></label>' +
     '</div>' +
-    '<label class="fld mt"><span>Note</span><input id="m_note" value="' + esc(r.note) + '" placeholder="incl. THC / direct"></label>';
+    '<label class="fld mt"><span>Note</span><input id="m_note" value="' + esc(r.note) + '"></label>';
 }
 function readModal(m) {
   const g = k => (m.querySelector('#m_' + k) || {}).value || '';
@@ -1865,11 +1865,11 @@ function openLocals() {
     '<div id="llist" class="llist"></div>' +
     '<div class="lform" id="lform" hidden>' +
       '<div class="mgrid" style="grid-template-columns:1fr 168px">' +
-        '<label class="fld"><span>Label</span><input id="l_label" placeholder="Shenzhen origin local"></label>' +
-        '<label class="fld"><span>Scope</span><input id="l_scope" placeholder="Origin"></label>' +
+        '<label class="fld"><span>Label</span><input id="l_label"></label>' +
+        '<label class="fld"><span>Scope</span><input id="l_scope"></label>' +
       '</div>' +
       '<div class="schips" id="l_chips"></div>' +
-      '<label class="fld mt"><span>Text</span><textarea id="l_body" rows="3" placeholder="LOCAL CHARGES AT ORIGIN&#10;THC CNY 850/20GP · 1250/40HQ&#10;DOC CNY 300/BL"></textarea></label>' +
+      '<label class="fld mt"><span>Text</span><textarea id="l_body" rows="3"></textarea></label>' +
       '<div class="mt" style="display:flex;gap:var(--s1)"><button class="btn sm primary" id="l_add">Add</button>' +
       '<button class="btn quiet sm" id="l_cancel">Cancel</button></div>' +
     '</div>' +
