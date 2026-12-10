@@ -1873,7 +1873,7 @@ function openLocals() {
       '<div class="mt" style="display:flex;gap:var(--s1)"><button class="btn sm primary" id="l_add">Add</button>' +
       '<button class="btn quiet sm" id="l_cancel">Cancel</button></div>' +
     '</div>' +
-    '<input type="file" id="localIn" accept=".csv,.json,text/csv,application/json" hidden>';
+    '<input type="file" id="localIn" accept=".txt,.csv,.json,text/plain,text/csv,application/json" hidden>';
   modal('Local charges', body, 'Done', () => {});
   const m = $('#modal');
   const cancel = m.querySelector('[data-c]'); if (cancel) cancel.hidden = true;
