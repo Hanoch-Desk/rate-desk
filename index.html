@@ -1506,7 +1506,7 @@ function buildText(items) {
     if (!l) { l = { k: k, pol: it.r.pol, pod: it.r.pod, list: [] }; lanes.push(l); }
     l.list.push(it);
   });
-  const showLane = $('#qLane').checked || lanes.length > 1;
+  const showLane = $('#qLane').checked;
   return lanes.map(l => {
     l.list.sort((a, b) => (num(a.s40 || a.s20) || 1e9) - (num(b.s40 || b.s20) || 1e9));
     const body = l.list.map(blockOf).join('\n\n');

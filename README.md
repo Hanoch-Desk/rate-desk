@@ -34,7 +34,7 @@ TT 43 days
 21 free days
 ```
 
-One carrier per block, blocks separated by a blank line. `Valid 12.20` replaces the ETD line when the rate is quoted as a validity window. When more than one lane is selected, a `Shenzhen - Los Angeles` header is added above each lane.
+One carrier per block, blocks separated by a blank line. `Valid 12.20` replaces the ETD line when the rate is quoted as a validity window. **Lane header** puts a `Shenzhen - Los Angeles` line above each lane; the checkbox is obeyed exactly, including when you pick several lanes — leave it on there, or the blocks read alike.
 
 The text box is editable. Type over the generated block, add a line, drop a carrier — whatever you send is what you get. If you then change the selection or the markup, `Regenerate` appears next to the buttons and rewrites the block from the current picks.
 
