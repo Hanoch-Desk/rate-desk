@@ -136,7 +136,6 @@ input[type=checkbox]{height:16px;width:16px;padding:0;accent-color:var(--accent)
 
 /* ---------- 表 ---------- */
 .tbl{overflow:auto}
-.view.drop{outline:2px dashed var(--accent);outline-offset:-10px;border-radius:14px;background:rgba(0,113,227,.03)}
 .tbl.tall{max-height:360px}
 .tbl.win{max-height:min(64vh,620px)}
 table{width:100%;border-collapse:collapse;font-size:var(--fs-13);table-layout:fixed}
@@ -190,6 +189,7 @@ td .sub,.sub{font-size:var(--fs-12);color:var(--ink-3)}
 /* ---------- 录入 ---------- */
 .batch{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:flex-end;margin-bottom:var(--s3)}
 #paste{min-height:246px;display:block}
+#paste.dz{border:1.5px dashed var(--accent);background:rgba(0,113,227,.04);box-shadow:inset 0 0 0 3px rgba(0,113,227,.06)}
 
 /* ---------- 输出 ---------- */
 .out{
@@ -451,7 +451,7 @@ td input.cell.bad{border-color:rgba(215,0,21,.55);background:rgba(215,0,21,.04);
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 /* ---------- 基础 ---------- */
-const VERSION = 'v0.5.1';
+const VERSION = 'v0.5.2';
 const $ = s => document.querySelector(s);
 $('#appVer').textContent = VERSION;
 const $$ = s => Array.from(document.querySelectorAll(s));
@@ -1664,19 +1664,23 @@ async function ingestFile(file) {
   toast('Drop .xlsx, .xls or .csv');
 }
 (function initDrop() {
-  const dz = $('#v-in');
-  if (!dz) return;
+  const dz = $('#v-in'), box = $('#paste');
+  if (!dz || !box) return;
   let depth = 0;
   const hasFiles = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') >= 0;
-  dz.addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); depth++; dz.classList.add('drop'); });
-  dz.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); dz.classList.add('drop'); });
-  dz.addEventListener('dragleave', e => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) dz.classList.remove('drop'); });
+  const on = () => box.classList.add('dz');
+  const off = () => { depth = 0; box.classList.remove('dz'); };
+  dz.addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); depth++; on(); });
+  dz.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); on(); });
+  dz.addEventListener('dragleave', e => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) box.classList.remove('dz'); });
   dz.addEventListener('drop', e => {
     if (!hasFiles(e)) return;
-    e.preventDefault(); depth = 0; dz.classList.remove('drop');
+    e.preventDefault(); off();
     const f = e.dataTransfer.files && e.dataTransfer.files[0];
     if (f) ingestFile(f);
   });
+  window.addEventListener('dragend', off);
+  window.addEventListener('blur', off);
 })();
 
 /* 改 POL/POD/Source 立即覆盖到当前预览，不用重新粘一次 */

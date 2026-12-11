@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.5.2 — 2026-12-11
+
+Drop target geometry.
+
+- The drag hint was an outline around the whole Entry section — it started at the POL/POD bar and ran past the content edge, so it pointed at the wrong box. It now draws a dashed accent border and a light tint on the paste box itself, exactly where the file lands.
+- Highlight clears on `dragend` / window blur as well as on drop, so an abandoned drag no longer leaves the box highlighted.
+
 ## v0.5.1 — 2026-12-10
 
 Ghost surcharge fix, prompted by a quote showing `电放费` on a lane where the source sheet has none.
