@@ -451,7 +451,7 @@ td input.cell.bad{border-color:rgba(215,0,21,.55);background:rgba(215,0,21,.04);
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 /* ---------- 基础 ---------- */
-const VERSION = 'v0.5.2';
+const VERSION = 'v0.5.3';
 const $ = s => document.querySelector(s);
 $('#appVer').textContent = VERSION;
 const $$ = s => Array.from(document.querySelectorAll(s));
@@ -1726,11 +1726,14 @@ function rowFields(r) {
     '<label class="fld"><span>Transit</span><input id="m_tt" class="mono" value="' + esc(r.tt) + '"></label>' +
     '<label class="fld"><span>Free days</span><input id="m_fd" class="mono" value="' + esc(r.fd) + '"></label>' +
     '</div>' +
-    '<label class="fld mt"><span>Note</span><input id="m_note" value="' + esc(r.note) + '"></label>';
+    '<label class="fld mt"><span>Note</span><input id="m_note" value="' + esc(r.note) + '"></label>' +
+    '<label class="fld mt"><span>Surcharges · one per line, clear to remove</span><textarea id="m_ch" rows="2" spellcheck="false">' +
+      esc((r.charges || []).map(chargeText).filter(Boolean).join('\n')) + '</textarea></label>';
 }
 function readModal(m) {
   const g = k => (m.querySelector('#m_' + k) || {}).value || '';
-  return { carrier: g('carrier'), pol: g('pol'), pod: g('pod'), p20: g('p20'), p40: g('p40'), air: g('air'), etdMode: g('etdMode'), etd: g('etd'), tt: g('tt'), fd: g('fd'), note: g('note') };
+  return { carrier: g('carrier'), pol: g('pol'), pod: g('pod'), p20: g('p20'), p40: g('p40'), air: g('air'), etdMode: g('etdMode'), etd: g('etd'), tt: g('tt'), fd: g('fd'), note: g('note'),
+    charges: g('ch').split(/\r?\n/).map(x => x.trim()).filter(Boolean).map(feeOf).filter(c => c.amt || c.a20 || c.a40) };
 }
 $('#btnManual').onclick = () => {
   modal('Add a rate', rowFields({ pol: $('#bPol').value, pod: $('#bPod').value, etdMode: 'ETD' }), 'Save', m => {

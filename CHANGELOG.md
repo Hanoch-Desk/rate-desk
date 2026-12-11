@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.5.3 — 2026-12-11
+
+Surcharges become editable, after a stale `电放 CNY450` kept printing on a PIL row whose source had none.
+
+- **Edit rate** now has a `Surcharges` field, one fee per line. It is the row's actual charge list: delete a line and the fee stops appearing in the quote and CSV; retype one and it is parsed again (`Drop-off USD400/800`, `电放 450 CNY`).
+- This is the manual escape hatch for fees that leaked across records in older pastes (v0.5.0 and earlier attached a standalone fee line to whichever row was open).
+- Re-importing the source sheet still replaces the row's fee set outright, so a clean workbook wipes old ghosts.
+
 ## v0.5.2 — 2026-12-11
 
 Drop target geometry.
