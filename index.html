@@ -381,7 +381,7 @@ td input.cell.bad{border-color:rgba(215,0,21,.55);background:rgba(215,0,21,.04);
     <span class="count" id="libN" aria-live="polite"></span>
   </div>
   <div class="selbar" id="rateSel" hidden><span><b id="rateSelN">0</b> selected</span>
-    <button class="btn link" id="rateSelDel">Delete</button><button class="btn link" id="rateSelClear">Clear</button></div>
+    <button class="btn link" id="rateSelLane">Set lane</button><button class="btn link" id="rateSelDel">Delete</button><button class="btn link" id="rateSelClear">Clear</button></div>
   <div class="tbl win"><table id="libTable"></table></div>
 </section>
 
@@ -451,7 +451,7 @@ td input.cell.bad{border-color:rgba(215,0,21,.55);background:rgba(215,0,21,.04);
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 /* ---------- 基础 ---------- */
-const VERSION = 'v0.5.3';
+const VERSION = 'v0.5.4';
 const $ = s => document.querySelector(s);
 $('#appVer').textContent = VERSION;
 const $$ = s => Array.from(document.querySelectorAll(s));
@@ -1998,6 +1998,31 @@ function askDeleteRates(ids) {
   const k = $('#modal [data-k]'); if (k) k.classList.add('danger');
 }
 $('#rateSelDel').onclick = () => askDeleteRates([...RATE_SEL]);
+$('#rateSelLane').onclick = () => {
+  const rows = [...RATE_SEL].map(id => S.rates.find(r => r.id === id)).filter(Boolean);
+  if (!rows.length) return;
+  const same = k => rows.every(r => r[k] === rows[0][k]) ? rows[0][k] : '';
+  const body = '<p class="mtxt">Applies to <b>' + rows.length + '</b> selected rate' + (rows.length > 1 ? 's' : '') + '. Leave a field blank to keep what is there.</p>' +
+    '<div class="mgrid">' +
+    '<label class="fld"><span>POL</span><input id="l_pol" value="' + esc(same('pol')) + '" placeholder="unchanged"></label>' +
+    '<label class="fld"><span>POD</span><input id="l_pod" value="' + esc(same('pod')) + '" placeholder="unchanged"></label>' +
+    '</div>';
+  modal('Set lane', body, 'Apply', m => {
+    const pol = m.querySelector('#l_pol').value.trim(), pod = m.querySelector('#l_pod').value.trim();
+    if (!pol && !pod) { toast('Nothing to change'); return false; }
+    const np = pol ? (portEN(pol) || pol) : '', nd = pod ? (portEN(pod) || pod) : '';
+    rows.forEach(r => {
+      if (np) r.pol = np;
+      if (nd) r.pod = nd;
+      r.ts = Date.now();
+    });
+    const before = S.rates.length;
+    dedupeRates();
+    const dup = before - S.rates.length;
+    RATE_SEL.clear(); save(); drawLib();
+    toast('Lane updated on ' + rows.length + (dup > 0 ? ', ' + dup + ' merged' : ''));
+  });
+};
 $('#rateSelClear').onclick = () => { RATE_SEL.clear(); drawLib(); };
 $('#rateExpired').onclick = () => {
   filtered().forEach(r => { if (staleOf(r)) RATE_SEL.add(r.id); });

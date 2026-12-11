@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.5.4 — 2026-12-11
+
+Batch lane correction, for when a POD/POL was typed wrong across a whole sheet.
+
+- Ticking rows in **Rates** now shows **Set lane** next to Delete: set POL and/or POD once and it applies to every selected rate (`Shenzhen` → `Ain Sokhna`, `Sh`/`Sokhna` aliases normalised to the full port names).
+- A field is prefilled when every selected rate already shares that value; otherwise leave it blank to keep each row's own port, so you can fix only the wrong side.
+- Rows that end up identical carrier + lane + currency are folded together immediately, and the selection clears.
+
 ## v0.5.3 — 2026-12-11
 
 Surcharges become editable, after a stale `电放 CNY450` kept printing on a PIL row whose source had none.
