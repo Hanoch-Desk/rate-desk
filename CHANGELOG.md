@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.5.5 — 2026-12-11
+
+Date columns written as real Excel dates now import, on the 8-sheet `东南亚202601211.xlsx` sample.
+
+- `ETD` / `CLS` / `VALIDITY` cells that Excel stores as date serials (`46374`) were read as plain numbers and dropped, so most Shanghai→Bangkok rows came in with an empty Date while only the one row written as text (`12-18/12-23`) survived. Serials are now converted to `MM.DD`; a serial in `VALIDITY` also fills `validFrom/validTo`.
+- Header mapping is one-column-per-field now. `TT` was being claimed as the transshipment column, so `direct 8~10days` landed in Note while the TT column stayed blank; `TT` now feeds transit time (`8-10`), and `VIA`/`中转` alone feeds via. A sheet with both `VIA` and `TT` (Tianjin) previously shifted `LSS`/`VALIDITY` one column left.
+- Checked across all 228 rows of the sample: every row has a Date (163 ETD + 65 CLS) and a validity value; transit times land in TT instead of Note.
+
 ## v0.5.4 — 2026-12-11
 
 Batch lane correction, for when a POD/POL was typed wrong across a whole sheet.
