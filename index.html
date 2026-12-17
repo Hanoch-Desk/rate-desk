@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Rate Desk</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='2' y='2' width='60' height='60' rx='14' fill='%231d1d1f'/%3E%3Crect x='16' y='18' width='32' height='7' rx='3.5' fill='%23fff'/%3E%3Crect x='16' y='29' width='24' height='7' rx='3.5' fill='%23fff'/%3E%3Crect x='16' y='40' width='14' height='7' rx='3.5' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
 
 <meta name="description" content="A one-file quote desk for freight forwarders. Paste a carrier message, get a quote block you can send.">
 <meta property="og:type" content="website">
@@ -451,7 +452,7 @@ td input.cell.bad{border-color:rgba(215,0,21,.55);background:rgba(215,0,21,.04);
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 /* ---------- 基础 ---------- */
-const VERSION = 'v0.5.5';
+const VERSION = 'v0.5.6';
 const $ = s => document.querySelector(s);
 $('#appVer').textContent = VERSION;
 const $$ = s => Array.from(document.querySelectorAll(s));
@@ -608,6 +609,11 @@ function toast(msg) {
 const KEY = 'quote_desk_v2';
 const QUOTA = 5242880;
 const arr = v => Array.isArray(v) ? v : [];
+const storageUnits = s => {
+  let n = s.length;
+  for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) > 0xFF) n++;
+  return n;
+};
 let S = { rates: [], customers: [], quotes: [], locals: [] };
 try {
   const raw = localStorage.getItem(KEY);
@@ -639,7 +645,7 @@ function flushSave() {
     json = JSON.stringify(S);
     localStorage.setItem(KEY, json);
     SAVE_FAIL = false;
-    const pct = json.length / QUOTA;
+    const pct = storageUnits(json) / QUOTA;
     qbar(pct > 0.8 ? 'Storage ' + Math.round(pct * 100) + '% full — export a backup before adding more' : '');
   } catch (e) {
     SAVE_FAIL = true;
@@ -1640,12 +1646,30 @@ function loadXLSX() {
   XLSX_P = new Promise((res, rej) => {
     let i = 0;
     const next = () => {
-      if (i >= urls.length) { rej(new Error('reader failed')); return; }
-      const s = document.createElement('script');
-      s.src = urls[i++];
-      s.onload = () => window.XLSX ? res(window.XLSX) : next();
-      s.onerror = next;
-      document.head.appendChild(s);
+      if (i >= urls.length) { XLSX_P = null; rej(new Error('reader failed')); return; }
+      let s = null;
+      try {
+        s = document.createElement('script');
+        s.src = urls[i++];
+        let handled = false;
+        const failed = () => {
+          if (handled) return;
+          handled = true;
+          if (s.parentNode) s.parentNode.removeChild(s);
+          next();
+        };
+        s.onload = () => {
+          if (handled) return;
+          if (window.XLSX) { handled = true; res(window.XLSX); }
+          else failed();
+        };
+        s.onerror = failed;
+        document.head.appendChild(s);
+      } catch (e) {
+        if (s && s.parentNode) s.parentNode.removeChild(s);
+        XLSX_P = null;
+        rej(e);
+      }
     };
     next();
   });
@@ -2665,7 +2689,10 @@ $('#btnCopy').onclick = () => {
     const ta = document.createElement('textarea');
     ta.value = txt; ta.style.position = 'fixed'; ta.style.top = '-999px';
     document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); done(); } catch (e) { toast('Copy failed — select manually'); }
+    try {
+      const ok = document.execCommand('copy');
+      if (ok) done(); else toast('Copy failed — select manually');
+    } catch (e) { toast('Copy failed — select manually'); }
     document.body.removeChild(ta);
   }
 };
@@ -3166,22 +3193,40 @@ function canonSpell(field) {
   });
   return n;
 }
+function normalizeImportedRate(r) {
+  const nr = Object.assign({}, r);
+  if (nr.p20 == null) nr.p20 = r.price20;
+  if (nr.p40 == null) nr.p40 = r.price40;
+  if (nr.air == null) nr.air = r.priceAir;
+  if (nr.curr == null) nr.curr = r.currency;
+  if (nr.note == null) nr.note = r.remark;
+  if (nr.ts == null) nr.ts = Date.parse(r.updatedAt) || 0;
+  ['p20', 'p40', 'air'].forEach(k => {
+    nr[k] = nr[k] == null || String(nr[k]).trim() === '' ? '' : String(nr[k]).trim();
+  });
+  nr.curr = (nr.curr == null || String(nr.curr).trim() === '' ? 'USD' : String(nr.curr).trim()).toUpperCase();
+  return nr;
+}
 function mergeIn(o) {
+  if (Array.isArray(o)) o = { rates: o };
+  if (!o || typeof o !== 'object') o = {};
+  if (o.data && typeof o.data === 'object' && !Array.isArray(o.data) &&
+      (Array.isArray(o.data.rates) || o.app)) o = o.data;
   let add = 0, upd = 0, skip = 0;
   const idx = new Map(), ids = new Set();
   S.rates.forEach(r => { idx.set(rateKey(r), r); ids.add(r.id); });
   (Array.isArray(o.rates) ? o.rates : []).forEach(r => {
     if (!r || typeof r !== 'object') { skip++; return; }
+    const nr = normalizeImportedRate(r);
     /* 没有价格的记录不入库 */
-    if (!String(r.p20 || '').trim() && !String(r.p40 || '').trim() && !String(r.air || '').trim()) { skip++; return; }
-    const k = rateKey(r), ex = idx.get(k);
+    if (!String(nr.p20 || '').trim() && !String(nr.p40 || '').trim() && !String(nr.air || '').trim()) { skip++; return; }
+    const k = rateKey(nr), ex = idx.get(k);
     if (!ex) {
-      const nr = Object.assign({}, r);
       if (!nr.id || ids.has(nr.id)) nr.id = uid();
       if (!num(nr.ts)) nr.ts = Date.now();
       ids.add(nr.id); S.rates.push(nr); idx.set(k, nr); add++;
-    } else if (num(r.ts) > num(ex.ts)) {
-      Object.assign(ex, mergeFields(ex, r), { id: ex.id }); upd++;
+    } else if (num(nr.ts) > num(ex.ts)) {
+      Object.assign(ex, mergeFields(ex, nr), { id: ex.id }); upd++;
     } else skip++;
   });
   let cAdd = 0;
@@ -3221,6 +3266,8 @@ $('#fileIn').onchange = e => {
       if (t.charAt(0) === '{' || t.charAt(0) === '[') {
         o = JSON.parse(t);
         if (Array.isArray(o)) o = { rates: o };
+        else if (o && typeof o === 'object' && o.data && typeof o.data === 'object' && !Array.isArray(o.data) &&
+                 (Array.isArray(o.data.rates) || o.app)) o = o.data;
       } else {
         o = { rates: csvToRates(t) };
         if (!o.rates.length) throw new Error('no rows');
@@ -3233,8 +3280,10 @@ $('#fileIn').onchange = e => {
       if (n.add) bits.push('+' + n.add);
       if (n.upd) bits.push(n.upd + ' updated');
       if (n.qAdd) bits.push('+' + n.qAdd + ' quotes');
-      if (n.skip) bits.push(n.skip + ' skipped');
-      toast(bits.length ? 'Merged ' + bits.join(' · ') : 'Nothing new · ' + n.skip + ' skipped');
+      const changed = !!(n.add || n.upd || n.qAdd || n.cAdd || n.lAdd);
+      if (changed && n.skip) bits.push(n.skip + ' skipped');
+      if (!changed) toast('Nothing new · ' + n.skip + ' skipped');
+      else toast('Merged' + (bits.length ? ' ' + bits.join(' · ') : ''));
     } catch (err) {
       toast(err && /quote/i.test(err.message || '') ? 'CSV has an unclosed quote — fix it and retry' : 'Invalid file');
     }
@@ -3259,8 +3308,12 @@ toTop.addEventListener('click', () => {
 syncTop();
 
 /* ---------- 启动 ---------- */
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  try { navigator.serviceWorker.register('./sw.js').catch(() => {}); } catch (e) {}
+}
 (function init() {
   restoreFile();
+  syncAuto();
   const deduped = dedupeRates();
   try {
     if (!localStorage.getItem(KEY + '_seed') && !S.rates.length) {

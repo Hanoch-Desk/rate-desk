@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.5.6 — 2026-12-17
+
+Hardening pass from a cross-browser / offline / storage-quota test run (Chromium, Firefox, WebKit). The page still works from `file://` and makes no requests until you drop a spreadsheet.
+
+- **Offline shell.** On the hosted site (`http(s)`), a small service worker (`sw.js`) and a web app manifest (`manifest.webmanifest`) are now registered: once the page has loaded, reloading it with the network down brings the desk back instead of the browser's offline error. Only the app page is cached; the xlsx reader is still fetched from the CDN when you drop a workbook, so an offline `.xlsx` drop says so and a retry after the network returns works in the same session. From `file://`, or on a plain-`http` origin that is not localhost, registration is skipped silently.
+- **Spreadsheet reader retry.** A failed CDN load (offline, blocked CDN) used to be remembered for the whole page session, so retrying after the network came back still failed until a reload. The failed `<script>` is now removed and the next drop tries the CDNs again.
+- **Copy fallback.** Where the clipboard API is unavailable or refused and the legacy copy command also fails, the toast now says `Copy failed — select manually` instead of claiming `Copied`.
+- **Importing a JSON export from the local app.** Files wrapped as `{ app, data: { rates, ... } }` or with `price20 / price40 / priceAir / currency / remark / updatedAt` field names are now read: fields are mapped, numeric prices are stored as strings, currency defaults to `USD`. A merge that changes nothing now says `Nothing new · n skipped` instead of a bare `Merged`, and `Merged` keeps the `n skipped` note when some rows were unchanged.
+- **Storage meter.** Usage is now measured in UTF-16 code units (non-Latin-1 characters count double, as browsers charge them), so a book heavy in CJK text shows the `Storage 80% full` bar before the quota is actually hit instead of staying green until writes start failing.
+- **Auto-save menu.** `Auto-save to file…` is hidden in browsers without `showSaveFilePicker` (Firefox, Safari), where it could never work, instead of sitting in the menu as a dead item.
+
 ## v0.5.5 — 2026-12-11
 
 Date columns written as real Excel dates now import, on the 8-sheet `东南亚202601211.xlsx` sample.

@@ -4,7 +4,7 @@
 
 A one-file quote desk for freight forwarders. Paste what the carrier or desk sent you, and get a clean quote block you can send to the customer.
 
-No build step, no server, no account. One `index.html`, runs from `file://`.
+No build step, no server, no account. One `index.html`, runs from `file://`. On the hosted site two small companion files (`sw.js`, `manifest.webmanifest`) add an offline shell so the page reloads with the network down.
 
 ![Quote view](docs/quote.png)
 
@@ -87,7 +87,7 @@ Charges grow into a long list, so the manager has a search field and a scrolling
 
 ## Data
 
-Everything lives in `localStorage` under `quote_desk_v2`, written on every change. Nothing is sent anywhere — the page makes no network requests at all. Data does not travel between machines: export a JSON (or link an auto-save file) and import it on the other computer. Clearing site data clears the desk, so keep a file backup.
+Everything lives in `localStorage` under `quote_desk_v2`, written on every change. Nothing is sent anywhere — the page makes no network requests at all, apart from fetching the xlsx reader from a public CDN the first time you drop a spreadsheet. Data does not travel between machines: export a JSON (or link an auto-save file) and import it on the other computer. Clearing site data clears the desk, so keep a file backup.
 
 ## Run it
 
@@ -103,6 +103,8 @@ Pages serves straight from the repo root, since the app *is* `index.html`:
 
 1. Push to GitHub.
 2. **Settings → Pages → Source: Deploy from a branch → `main` / `/ (root)`.**
+
+Keep `sw.js` and `manifest.webmanifest` next to `index.html`: the page registers `./sw.js` and links `manifest.webmanifest`, both by relative URL so they work under the `/rate-desk/` sub-path. If you rename or move `index.html`, update `APP_URL` in `sw.js` and `start_url` in the manifest.
 
 ## Brand
 
