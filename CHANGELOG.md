@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.5.7 — 2026-12-18
+
+Quote templates, multi-date filtering and multi-row picking in **Rates**, plus parser and paste fixes from user feedback. No change to the `localStorage` key, the data shape when no template has been created, or the CSV / JSON export formats.
+
+- **Quote templates.** A new `Template` button in **Quote** opens a manager for named quote layouts. Each template has a body layout (`Compact` = the existing block, `Numbered` or `Email`), optional header and footer text, and an optional customer name that applies it automatically for that customer. Placeholders `{customer}`, `{date}`, `{etd}`, `{lane}`, `{carrier}`, `{price}`, `{pol}`, `{pod}` are filled from the picked rates. The first template becomes the default; `No template` switches back to the built-in compact layout without deleting anything. Templates live in the same saved JSON as the rest of the desk (exported, imported and auto-saved with it) and are merged by name on import. With no templates defined, the quote text is byte-for-byte the same as before.
+- **Paste with runs of spaces.** Pasting text collapses runs of two or more spaces (ASCII, full-width or non-breaking) to a single space in the paste box, so text copied from chat or e-mail parses the same as clean text. Tabs and newlines are left alone, so spreadsheet (TSV) pastes still take the grid path.
+- **Parser fixes.** A voyage written `8350/10400` is no longer read as a voyage number and swallowed; `drop USD500/1000` lines are treated as surcharges instead of 20GP/40HQ prices; `VIA KHOR` is recognised as Khor Fakkan.
+- **Rates: filter by date, several dates at once.** The date filter is now a multi-select dropdown: tick `ETD 12.10`, `ETD 12.18`, `ETD 12.30` (each with a row count) and the list shows all three lanes; `Select all` / `Clear all` toggles the lot. The menu stays open while you tick, closes on `Esc` or an outside click, and the button reads `All dates`, `ETD 12.18` or `N dates`.
+- **Rates: picking and deleting.** Tick rows as before, or hold `Shift` while clicking a row to take the whole range in the current order. The redundant `Select all` button next to the selection bar is gone (the header checkbox still takes everything the current filter matched), and deleting goes through the single `Delete` on the selection bar. The filter bar's `Reset` and `n / m` count now sit on the same line.
+
 ## v0.5.6 — 2026-12-17
 
 Hardening pass from a cross-browser / offline / storage-quota test run (Chromium, Firefox, WebKit). The page still works from `file://` and makes no requests until you drop a spreadsheet.

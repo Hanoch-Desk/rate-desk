@@ -257,7 +257,25 @@ textarea.out::placeholder{color:var(--ink-3);font-family:var(--sans);font-size:v
 .btn.tint:hover{background:rgba(215,0,21,.06);border-color:rgba(215,0,21,.34);color:var(--danger)}
 #rateExpired{margin-left:auto}
 #rateExpired .n{opacity:.55;margin-left:6px;font-variant-numeric:tabular-nums}
-.bar .count{margin-left:var(--s2)}
+.dwrap{position:relative;display:inline-flex}
+.dbtn{display:flex;align-items:center;gap:6px;min-width:110px;max-width:180px;height:var(--ctl);padding:0 8px 0 11px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-13);cursor:pointer;white-space:nowrap;transition:border-color .12s ease,box-shadow .12s ease}
+.dbtn:hover{border-color:var(--ink-3)}
+.dbtn:focus-visible{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,113,227,.22);outline:none}
+.dbtn.on{border-color:var(--accent);color:var(--accent)}
+.dbtn span{overflow:hidden;text-overflow:ellipsis}
+.dbtn i{font-style:normal;color:var(--ink-3);font-size:10px;flex:none;margin-left:auto}
+.dbtn.on i{color:var(--accent)}
+.dmenu{position:absolute;left:0;top:calc(100% + 6px);min-width:190px;max-height:300px;overflow:auto;background:var(--paper);border:1px solid var(--line-2);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.12);padding:4px;z-index:60}
+.dopt{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;font-size:13px;cursor:pointer;white-space:nowrap}
+.dopt:hover{background:var(--surface-2)}
+.dopt input{accent-color:var(--accent);width:15px;height:15px;margin:0;cursor:pointer;flex:none}
+.dopt .dc,.dall .dc{margin-left:auto;font-family:var(--mono);font-size:var(--fs-12);color:var(--ink-3);padding-left:12px}
+.dsep{height:1px;background:var(--line);margin:4px 2px}
+.dall{display:flex;width:100%;align-items:center;gap:8px;background:none;border:0;font:inherit;font-size:13px;color:var(--ink);padding:6px 10px;border-radius:8px;cursor:pointer;text-align:left;white-space:nowrap}
+.dall:hover{background:var(--surface-2)}
+.dall[aria-pressed="true"]{color:var(--accent)}
+.bar .count{margin-left:auto;align-self:center}
+#libN{margin-left:auto;align-self:center}
 .cb{width:30px;padding-left:0!important;padding-right:0!important}
 .cb label,.pick label{display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-height:32px;cursor:pointer}
 .cb input,.pick input{accent-color:var(--accent);width:15px;height:15px;margin:0;cursor:pointer;vertical-align:middle}
@@ -376,6 +394,10 @@ td input.cell.bad{border-color:rgba(215,0,21,.55);background:rgba(215,0,21,.04);
     <select id="fpol" class="w110"></select>
     <select id="fpod" class="w110"></select>
     <select id="fcar" class="w110"></select>
+    <div class="dwrap" id="fdateWrap">
+      <button type="button" id="fdateBtn" class="dbtn" aria-haspopup="listbox" aria-expanded="false" title="Filter by date"><span id="fdateLab">All dates</span><i>▾</i></button>
+      <div class="dmenu hidden" id="fdateMenu" role="listbox" aria-multiselectable="true" aria-label="Filter by date"></div>
+    </div>
     <label class="chk"><input type="checkbox" id="fgrp" checked>Group by lane</label>
     <button class="btn quiet sm" id="fReset">Reset</button>
     <button class="btn sm tint" id="rateExpired" hidden title="Select every expired or sailed rate in this filter">Select expired</button>
@@ -420,6 +442,7 @@ td input.cell.bad{border-color:rgba(215,0,21,.55);background:rgba(215,0,21,.04);
     <div class="row">
       <button class="btn link" id="btnReset" hidden>Regenerate</button>
       <button class="btn link" id="btnLocal">Local charges</button>
+      <button class="btn link" id="btnTpl">Template</button>
       <button class="btn" id="btnCopy">Copy</button>
       <button class="btn primary" id="btnSaveQuote">Save quote</button>
     </div>
@@ -452,7 +475,7 @@ td input.cell.bad{border-color:rgba(215,0,21,.55);background:rgba(215,0,21,.04);
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 /* ---------- 基础 ---------- */
-const VERSION = 'v0.5.6';
+const VERSION = 'v0.5.7';
 const $ = s => document.querySelector(s);
 $('#appVer').textContent = VERSION;
 const $$ = s => Array.from(document.querySelectorAll(s));
@@ -620,8 +643,26 @@ try {
   if (raw) {
     const o = JSON.parse(raw) || {};
     S = { rates: arr(o.rates), customers: arr(o.customers), quotes: arr(o.quotes), locals: arr(o.locals) };
+    /* 报价模板：只有用户建过模板才写进 S，旧备份的 JSON 结构保持不变 */
+    if (Array.isArray(o.tpls)) {
+      const tl = o.tpls.filter(t => t && typeof t === 'object' && String(t.name || '').trim()).map(t => ({
+        id: String(t.id || ('t' + Math.random().toString(36).slice(2, 10))),
+        name: String(t.name).trim(),
+        body: ['compact', 'standard', 'email'].indexOf(t.body) >= 0 ? t.body : 'compact',
+        header: String(t.header == null ? '' : t.header),
+        footer: String(t.footer == null ? '' : t.footer),
+        customer: String(t.customer || '').trim(),
+        ts: Number(t.ts) || 0
+      }));
+      if (tl.length) S.tpls = tl;
+    }
+    if (typeof o.tplDef === 'string' && o.tplDef) S.tplDef = o.tplDef;
   }
 } catch (e) {}
+/* 模板默认项必须指向现有模板（或 'none' = 不使用模板），否则清掉 */
+if (S.tplDef === 'none') { if (!Array.isArray(S.tpls) || !S.tpls.length) delete S.tplDef; }
+else if (S.tplDef && !(Array.isArray(S.tpls) && S.tpls.some(t => t.id === S.tplDef))) delete S.tplDef;
+if (Array.isArray(S.tpls) && !S.tpls.length) delete S.tpls;
 /* 早期版本把 scope 存成小写，统一成显示用的写法 */
 S.locals = (S.locals || []).map(l => {
   const s = String(l.scope || 'Origin').trim();
@@ -719,7 +760,7 @@ PORTS.forEach(p => {
 });
 ALIAS.sort((a, b) => b.key.length - a.key.length);
 /* 补充别名：同一港口的不同写法 */
-[['FAKKAN', 'Khor Fakkan'], ['KHORALFAKKAN', 'Khor Fakkan'], ['KHOR AL FAKKAN', 'Khor Fakkan'], ['CHATTOGRAM', 'Chittagong'], ['GAOMING', 'Gaoming'], ['YT', 'Yantian'], ['SOKHNA', 'Ain Sokhna'], ['JNPT', 'Nhava Sheva'], ['JEBEI ALI', 'Jebel Ali'], ['SOHAR', 'Sohar'], ['MUNDRA', 'Mundra'], ['SH', 'Shanghai'], ['SZ', 'Shenzhen'], ['NS', 'Nansha'], ['NB', 'Ningbo'], ['QD', 'Qingdao'], ['TJ', 'Tianjin'], ['INNSA', 'Nhava Sheva'], ['NSA', 'Nansha']].forEach(([k, n]) => {
+[['FAKKAN', 'Khor Fakkan'], ['KHORALFAKKAN', 'Khor Fakkan'], ['KHOR AL FAKKAN', 'Khor Fakkan'], ['KHOR', 'Khor Fakkan'], ['CHATTOGRAM', 'Chittagong'], ['GAOMING', 'Gaoming'], ['YT', 'Yantian'], ['SOKHNA', 'Ain Sokhna'], ['JNPT', 'Nhava Sheva'], ['JEBEI ALI', 'Jebel Ali'], ['SOHAR', 'Sohar'], ['MUNDRA', 'Mundra'], ['SH', 'Shanghai'], ['SZ', 'Shenzhen'], ['NS', 'Nansha'], ['NB', 'Ningbo'], ['QD', 'Qingdao'], ['TJ', 'Tianjin'], ['INNSA', 'Nhava Sheva'], ['NSA', 'Nansha']].forEach(([k, n]) => {
   const o = PORTS.find(p => p[1] === n);
   if (o) ALIAS.push({ key: k, word: true, obj: o });
 });
@@ -807,7 +848,7 @@ const DATE_V = '(\\d{4}[.\\-\\/]\\d{1,2}[.\\-\\/]\\d{1,2}|\\d{1,2}[.\\-\\/]\\d{1
 const DATE_NC = DATE_V.replace(/^\(/, '').replace(/\)$/, '');
 const CN_PORTS = new Set(['深圳','蛇口','盐田','赤湾','大铲湾','南沙','广州','上海','宁波','厦门','福州','青岛','天津','大连','连云港','太仓','南京','武汉','重庆','中山','佛山','珠海','汕头','香港','高雄','基隆','台中','台北']);
 /* 费用关键词：命中就不当运价行 */
-const FEE_KW = /亏仓|亏舱|取消费|超重费|重柜费|附加费|杂费|还箱费|还柜费|滞箱费|修箱费|洗箱费|堆存费|退关费|电放|OWS|\b(DROPOFF|MANIFEST|EOO|EOD|CCC|AMS|WFG|THC|ENS|DTT|ISPS|BAF|CAF|LSS|PSS|GRI|LOCAL)\b|DROP\s*[- ]?\s*OFF|码头费|文件费|订舱费|报关费|拖车费/i;
+const FEE_KW = /亏仓|亏舱|取消费|超重费|重柜费|附加费|杂费|还箱费|还柜费|滞箱费|修箱费|洗箱费|堆存费|退关费|电放|OWS|\b(DROPOFF|MANIFEST|EOO|EOD|CCC|AMS|WFG|THC|ENS|DTT|ISPS|BAF|CAF|LSS|PSS|GRI|LOCAL|DROP)\b|DROP\s*[- ]?\s*OFF|码头费|文件费|订舱费|报关费|拖车费/i;
 /* 带港口又带双档千位价：这是运价行，不是费用行 */
 const looksLikeRate = line => portsIn(line).length > 0 &&
   (/(?:USD|CNY|RMB|EUR)?\s*[1-9]\d{3,5}\s*\/\s*[1-9]\d{3,5}/.test(line) || /\d{3,6}\s*\/\s*(40|45)\s*(HQ|HC|GP)?/i.test(line));
@@ -924,10 +965,10 @@ function vesselScan(line) {
   let m = line.match(/(?:船名航次|船名|VESSEL(?:\s*\/?\s*VOYAGE)?)\s*:?\s*(.+)$/i);
   if (m) {
     const t = m[1].trim();
-    const v = t.match(/^(.+?)\s+(\d{2,5}[A-Za-z]?)(?![A-Za-z0-9])/);
+    const v = t.match(/^(.+?)\s+(\d{2,5}[A-Za-z]?)(?![A-Za-z0-9\/])/);
     return { vessel: (v ? v[1] : t).trim(), voy: v ? v[2] : '', rest: ' ' };
   }
-  m = line.match(/([A-Za-z][A-Za-z.']*(?:-[A-Za-z][A-Za-z.']*)*(?:\s+[A-Za-z][A-Za-z.']*(?:-[A-Za-z][A-Za-z.']*)*)+)\s+(\d{2,5}[A-Za-z]?)(?![A-Za-z0-9])/);
+  m = line.match(/([A-Za-z][A-Za-z.']*(?:-[A-Za-z][A-Za-z.']*)*(?:\s+[A-Za-z][A-Za-z.']*(?:-[A-Za-z][A-Za-z.']*)*)+)\s+(\d{2,5}[A-Za-z]?)(?![A-Za-z0-9\/])/);
   if (!m) return null;
   const name = m[1].trim();
   if (name.split(/\s+/).length < 2) return null;
@@ -1434,6 +1475,7 @@ function go(v) {
   VIEWS.forEach(x => $('#v-' + x).classList.toggle('on', x === v));
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
   if (v === 'lib') drawLib();
+  else if (typeof setDateOpen === 'function') setDateOpen(false);
   if (v === 'quote') drawQuote();
   if (v === 'rec') drawRec();
   window.scrollTo(0, 0);
@@ -1762,6 +1804,24 @@ const applyBarSoon = debounce(applyBar, 120);
 suggester($('#bPol'), () => S.rates.map(r => r.pol).concat(PORTS.map(p => p[1])));
 suggester($('#bPod'), () => S.rates.map(r => r.pod).concat(PORTS.map(p => p[1])));
 suggester($('#bSrc'), () => S.rates.map(r => r.source));
+/* 粘贴时把连续空格（含全角/不换行空格）压成单个；保留 Tab 与换行，避免破坏表格粘贴 */
+$('#paste').addEventListener('paste', e => {
+  const cd = e.clipboardData || window.clipboardData;
+  if (!cd) return;
+  const raw = cd.getData('text/plain');
+  if (!raw) return;
+  const norm = raw.replace(/[  　]{2,}/g, ' ');
+  if (norm === raw) return;
+  e.preventDefault();
+  const ta = $('#paste');
+  let ok = false;
+  try { ok = document.execCommand('insertText', false, norm); } catch (err) { ok = false; }
+  if (!ok) {
+    const a = ta.selectionStart, b = ta.selectionEnd;
+    ta.setRangeText(norm, a, b, 'end');
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+});
 /* 粘完即识别；手打/改字也识别，400ms 防抖 */
 $('#paste').addEventListener('paste', () => setTimeout(() => parseNow(true), 40));
 const autoParse = debounce(() => {
@@ -1927,6 +1987,59 @@ function bindSort(tbl, st, redraw) {
   });
 }
 
+function dateSortVal(t) {
+  const m = /(\d{1,2})[.\/-](\d{1,2})(?!\d)/.exec(t);
+  if (m) return (+m[1]) * 100 + (+m[2]);
+  return 0;
+}
+/* 日期多选下拉：RATE_DATES 为空 = 不按日期过滤 */
+let RATE_DATES = new Set();
+let DATE_OPEN = false, DATE_OPTS = '';
+function setDateOpen(on) {
+  DATE_OPEN = on;
+  const menu = $('#fdateMenu'), btn = $('#fdateBtn');
+  if (menu) menu.classList.toggle('hidden', !on);
+  if (btn) btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+}
+function syncDateMenu() {
+  const menu = $('#fdateMenu');
+  if (!menu) return;
+  const boxes = menu.querySelectorAll('[data-dpick]');
+  let all = boxes.length > 0;
+  boxes.forEach(cb => {
+    const on = RATE_DATES.has(cb.dataset.dpick);
+    cb.checked = on;
+    const opt = cb.closest('.dopt'); if (opt) opt.setAttribute('aria-selected', on ? 'true' : 'false');
+    if (!on) all = false;
+  });
+  const dall = $('#fdateAll');
+  if (dall) {
+    dall.textContent = all ? 'Clear all' : 'Select all';
+    dall.setAttribute('aria-pressed', all ? 'true' : 'false');
+  }
+  const n = RATE_DATES.size;
+  const btn = $('#fdateBtn'), lab = $('#fdateLab');
+  if (lab) lab.textContent = !n ? 'All dates' : n === 1 ? [...RATE_DATES][0] : n + ' dates';
+  if (btn) { btn.classList.toggle('on', n > 0); btn.title = n ? 'Filter by date · ' + n + ' selected' : 'Filter by date'; }
+}
+function drawDateMenu() {
+  const dcounts = {};
+  S.rates.forEach(r => { const d = dateText(r); if (d) dcounts[d] = (dcounts[d] || 0) + 1; });
+  [...RATE_DATES].forEach(d => { if (!dcounts[d]) RATE_DATES.delete(d); });
+  const vals = Object.keys(dcounts).sort((a, b) => dateSortVal(a) - dateSortVal(b) || a.localeCompare(b));
+  const sig = vals.map(v => v + ':' + dcounts[v]).join('|');
+  const menu = $('#fdateMenu');
+  if (menu && sig !== DATE_OPTS) {
+    DATE_OPTS = sig;
+    const st = menu.scrollTop;
+    menu.innerHTML = vals.length
+      ? '<button type="button" class="dall" id="fdateAll"></button><div class="dsep"></div>' +
+        vals.map(v => '<label class="dopt" role="option"><input type="checkbox" data-dpick="' + esc(v) + '"><span>' + esc(v) + '</span><span class="dc">' + dcounts[v] + '</span></label>').join('')
+      : '<div class="dopt">No dates yet</div>';
+    menu.scrollTop = st;
+  }
+  syncDateMenu();
+}
 function filtered() {
   const q = flat($('#fq').value);
   const pol = $('#fpol').value, pod = $('#fpod').value, car = $('#fcar').value;
@@ -1934,6 +2047,7 @@ function filtered() {
     if (pol && r.pol !== pol) return false;
     if (pod && r.pod !== pod) return false;
     if (car && r.carrier !== car) return false;
+    if (RATE_DATES.size && !RATE_DATES.has(dateText(r))) return false;
     if (q) {
       const s = flat([r.carrier, r.pol, r.pod, r.note, r.source, r.etd].join(' '));
       if (s.indexOf(q) < 0) return false;
@@ -1947,6 +2061,7 @@ function drawLib() {
   fillSel($('#fpol'), uniq(S.rates.map(r => r.pol)), 'All POL');
   fillSel($('#fpod'), uniq(S.rates.map(r => r.pod)), 'All POD');
   fillSel($('#fcar'), uniq(S.rates.map(r => r.carrier)), 'All carriers');
+  drawDateMenu();
   [...RATE_SEL].forEach(id => { if (!S.rates.some(r => r.id === id)) RATE_SEL.delete(id); });
   const rows = sortRows(filtered(), SORTS.lib);
   $('#libN').textContent = rows.length + ' / ' + S.rates.length;
@@ -2028,6 +2143,7 @@ function paintRateSel() {
   const bar = $('#rateSel');
   if (bar) { bar.hidden = !RATE_SEL.size; const n = $('#rateSelN'); if (n) n.textContent = RATE_SEL.size; }
 }
+let RATE_LAST = null;
 $('#libTable').addEventListener('change', e => {
   if (e.target.id === 'rateAll') {
     const rows = filtered();
@@ -2037,15 +2153,49 @@ $('#libTable').addEventListener('change', e => {
   const p = e.target.closest('[data-rpick]');
   if (!p) return;
   if (e.target.checked) RATE_SEL.add(p.dataset.rpick); else RATE_SEL.delete(p.dataset.rpick);
+  RATE_LAST = p.dataset.rpick;
   paintRateSel();
 });
 $('#libTable').addEventListener('click', e => {
   if (e.target.closest('button, a, input, label, select')) return;
   const tr = e.target.closest('tr[data-rrow]'); if (!tr) return;
-  if (String(window.getSelection())) return;
+  if (!e.shiftKey && String(window.getSelection())) return;
   const id = tr.dataset.rrow;
+  if (e.shiftKey && RATE_LAST && RATE_LAST !== id) {
+    const ids = Array.from($('#libTable').querySelectorAll('tr[data-rrow]')).map(x => x.dataset.rrow);
+    const a = ids.indexOf(RATE_LAST), b = ids.indexOf(id);
+    if (a >= 0 && b >= 0) {
+      const add = !RATE_SEL.has(id);
+      ids.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(x => { if (add) RATE_SEL.add(x); else RATE_SEL.delete(x); });
+      RATE_LAST = id;
+      try { window.getSelection().removeAllRanges(); } catch (err) {}
+      paintRateSel();
+      return;
+    }
+  }
   if (RATE_SEL.has(id)) RATE_SEL.delete(id); else RATE_SEL.add(id);
+  RATE_LAST = id;
   paintRateSel();
+});
+$('#fdateBtn').onclick = e => { e.stopPropagation(); setDateOpen(!DATE_OPEN); };
+document.addEventListener('click', e => { if (DATE_OPEN && !e.target.closest('#fdateWrap')) setDateOpen(false); });
+$('#fdateMenu').addEventListener('click', e => {
+  const all = e.target.closest('#fdateAll');
+  if (!all) return;
+  const boxes = $('#fdateMenu').querySelectorAll('[data-dpick]');
+  const every = boxes.length > 0 && Array.from(boxes).every(cb => RATE_DATES.has(cb.dataset.dpick));
+  boxes.forEach(cb => { if (every) RATE_DATES.delete(cb.dataset.dpick); else RATE_DATES.add(cb.dataset.dpick); });
+  RATE_SEL.clear(); RATE_LAST = null;
+  syncDateMenu();
+  drawLib();
+});
+$('#fdateMenu').addEventListener('change', e => {
+  const cb = e.target.closest('[data-dpick]');
+  if (!cb) return;
+  if (cb.checked) RATE_DATES.add(cb.dataset.dpick); else RATE_DATES.delete(cb.dataset.dpick);
+  RATE_SEL.clear(); RATE_LAST = null;
+  syncDateMenu();
+  drawLib();
 });
 function askDeleteRates(ids) {
   if (!ids.length) return;
@@ -2112,7 +2262,7 @@ $('#libTable').addEventListener('click', e => {
 });
 ['#fq', '#fpol', '#fpod', '#fcar', '#fgrp'].forEach(s => {
   const el = $(s);
-  const clear = () => { RATE_SEL.clear(); };
+  const clear = () => { RATE_SEL.clear(); RATE_LAST = null; };
   const typing = el.tagName === 'INPUT' && el.type !== 'checkbox';
   const later = debounce(drawLib, 180);
   el.addEventListener('input', () => { clear(); if (typing) later(); else drawLib(); });
@@ -2120,7 +2270,8 @@ $('#libTable').addEventListener('click', e => {
 });
 $('#fReset').onclick = () => {
   ['#fq', '#fpol', '#fpod', '#fcar'].forEach(s => { $(s).value = ''; });
-  $('#fgrp').checked = true; SORTS.lib = { k: '', d: 1 }; RATE_SEL.clear(); drawLib();
+  RATE_DATES.clear(); setDateOpen(false);
+  $('#fgrp').checked = true; SORTS.lib = { k: '', d: 1 }; RATE_SEL.clear(); RATE_LAST = null; drawLib();
 };
 bindSort($('#libTable'), SORTS.lib, drawLib);
 </script>
@@ -2165,7 +2316,28 @@ function blockOf(it) {
   if ($('#qNote').checked && it.r.note) L.push(it.r.note);
   return L.join('\n');
 }
-function buildText(items) {
+/* ---------- 报价模板 ---------- */
+const TPL_BODIES = { compact: 'Compact', standard: 'Numbered list', email: 'Email' };
+const TPL_VARS = ['customer', 'date', 'etd', 'lane', 'carrier', 'price', 'pol', 'pod'];
+function tplList() { return Array.isArray(S.tpls) ? S.tpls : []; }
+/* 清理空模板字段，保证没建过模板时 S 的 JSON 结构与旧版完全一致 */
+function tplClean() {
+  if (Array.isArray(S.tpls) && !S.tpls.length) { delete S.tpls; delete S.tplDef; }
+  else if (S.tplDef === 'none') { /* 显式选择「不使用模板」，保留 */ }
+  else if (typeof S.tplDef === 'string' && !(Array.isArray(S.tpls) && S.tpls.some(t => t.id === S.tplDef))) delete S.tplDef;
+}
+/* 当前生效模板：默认选 'none'（不使用模板）时一律用内置布局；否则客户专属（#qCust 精确匹配，不区分大小写）→ 默认模板 → 无（即现状） */
+function activeTpl() {
+  const list = tplList();
+  if (S.tplDef === 'none') return { tpl: null, matched: 'none' };
+  const def = list.find(t => t.id === S.tplDef) || null;
+  const cust = String($('#qCust') ? $('#qCust').value : '').trim().toLowerCase();
+  const byCust = cust ? list.find(t => String(t.customer || '').trim().toLowerCase() === cust) : null;
+  if (byCust && (!def || byCust.id !== def.id)) return { tpl: byCust, matched: 'customer' };
+  if (def) return { tpl: def, matched: 'default' };
+  return { tpl: null, matched: 'none' };
+}
+function tplLanes(items) {
   const lanes = [];
   items.forEach(it => {
     const k = it.r.pol + '…' + it.r.pod;
@@ -2173,13 +2345,91 @@ function buildText(items) {
     if (!l) { l = { k: k, pol: it.r.pol, pod: it.r.pod, list: [] }; lanes.push(l); }
     l.list.push(it);
   });
+  lanes.forEach(l => l.list.sort((a, b) => (num(a.s40 || a.s20) || 1e9) - (num(b.s40 || b.s20) || 1e9)));
+  return lanes;
+}
+function tplPrice(it) {
+  const pr = [it.s20, it.s40].filter(x => x !== '').map(x => curSym(it.r.curr) + fmt(x));
+  if (it.air) pr.push('Air ' + curSym(it.r.curr) + fmt(it.air) + '/KG');
+  return pr.join(' / ');
+}
+function tplTime(it) {
+  const tl = [];
+  const dt = dateText(it.r);
+  if (dt) tl.push(dt);
+  const ttv = dv(it.r.tt), fdv = dv(it.r.fd);
+  if (ttv) tl.push('TT ' + ttv + ' days');
+  if (fdv) tl.push(fdv + ' free days');
+  return tl.join(' · ');
+}
+/* 三种正文模式：compact = 现状（逐字一致）；standard = 编号列表；email = 问候 + 编号列表 + 落款 */
+function tplBody(items, mode) {
+  const lanes = tplLanes(items);
   const showLane = $('#qLane').checked;
+  if (mode === 'standard' || mode === 'email') {
+    let n = 1;
+    const body = lanes.map(l => {
+      const lines = [];
+      const laneTxt = [l.pol, l.pod].filter(Boolean).map(portEN).join(' - ');
+      if (showLane && laneTxt) lines.push(laneTxt);
+      l.list.forEach(it => {
+        lines.push((n++) + '. ' + (it.r.carrier || '—'));
+        const price = tplPrice(it);
+        if (price) lines.push('   ' + price);
+        const tl = tplTime(it);
+        if (tl) lines.push('   ' + tl);
+        (it.r.charges || []).forEach(c => { const t = chargeText(c); if (t) lines.push('   ' + t); });
+        if ($('#qNote').checked && it.r.note) lines.push('   ' + it.r.note);
+      });
+      return lines.join('\n');
+    }).join('\n\n');
+    if (mode === 'standard') return body;
+    const cust = $('#qCust') ? $('#qCust').value.trim() : '';
+    const d = new Date();
+    const sd = p2(d.getMonth() + 1) + '.' + p2(d.getDate());
+    return [(cust ? 'Dear ' + cust + ',' : 'Hello,'), '', 'Please find our rates below:', '', body, '',
+      'Notes:', '1. Rates are for reference only; final booking confirmation applies.', '2. Validity as marked per rate; local charges available on request.', '',
+      'Best regards,', 'RateDesk Team', sd].join('\n');
+  }
   return lanes.map(l => {
-    l.list.sort((a, b) => (num(a.s40 || a.s20) || 1e9) - (num(b.s40 || b.s20) || 1e9));
     const body = l.list.map(blockOf).join('\n\n');
     const laneTxt = [l.pol, l.pod].filter(Boolean).map(portEN).join(' - ');
     return showLane && laneTxt ? laneTxt + '\n\n' + body : body;
   }).join('\n\n');
+}
+/* 模板占位符 {etd}：取已选运价的 ETD 日期（没有 ETD 时退回 CLS 截关日），去重后用逗号拼接 */
+function tplEtd(items) {
+  return [...new Set(items.map(it => String(it.r.etd || it.r.cls || '').trim()).filter(Boolean))].join(', ');
+}
+function buildText(items) {
+  const a = activeTpl(), t = a.tpl;
+  if (!t) return tplBody(items, 'compact');
+  const lanes = tplLanes(items);
+  const vars = {
+    customer: $('#qCust') ? $('#qCust').value.trim() : '',
+    date: todayISO(),
+    etd: tplEtd(items),
+    lane: lanes.map(l => [l.pol, l.pod].filter(Boolean).map(portEN).join(' - ')).filter(Boolean).join('\n'),
+    pol: [...new Set(lanes.map(l => portEN(l.pol)).filter(Boolean))].join(', '),
+    pod: [...new Set(lanes.map(l => portEN(l.pod)).filter(Boolean))].join(', '),
+    carrier: [...new Set(items.map(it => it.r.carrier).filter(Boolean))].join(', '),
+    price: items.map(it => {
+      const price = tplPrice(it);
+      return [it.r.carrier || '—', price].filter(Boolean).join(' ');
+    }).join('\n')
+  };
+  const fill = s => String(s == null ? '' : s).replace(/\{([a-zA-Z]+)\}/g, (m, k) => {
+    const key = k.toLowerCase();
+    return Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key] || '') : m;
+  });
+  const bodyTxt = tplBody(items, t.body || 'compact');
+  const parts = [];
+  const head = fill(t.header || '').replace(/^\s+|\s+$/g, '');
+  const foot = fill(t.footer || '').replace(/^\s+|\s+$/g, '');
+  if (head) parts.push(head);
+  if (bodyTxt) parts.push(bodyTxt);
+  if (foot) parts.push(foot);
+  return parts.join('\n\n');
 }
 let QDIRTY = false;
 let QSAVED = false;
@@ -2597,6 +2847,157 @@ function openLocals() {
     q('#l_label').value = ''; q('#l_body').value = '';
   };
 }
+/* ---------- 模板弹窗 ---------- */
+let TEDIT = null;
+function tplRowHTML(t) {
+  const isDef = S.tplDef === t.id;
+  const act = activeTpl();
+  const isAct = !!(act.tpl && act.tpl.id === t.id);
+  const sum = [String(t.header || '').split('\n')[0], String(t.footer || '').split('\n')[0]].map(s => s.trim()).filter(Boolean).join(' … ');
+  return '<div class="lrow"><div class="lmain"><div class="lt">' + esc(t.name) +
+    '<span class="lchip">' + esc(TPL_BODIES[t.body] || t.body) + '</span>' +
+    (isDef ? '<span class="lchip">Default</span>' : '') +
+    (isAct && !isDef ? '<span class="lchip">In use</span>' : '') +
+    (t.customer ? '<span class="lchip">' + esc(t.customer) + '</span>' : '') +
+    '</div><div class="lb">' + esc(sum || 'Built-in layout') + '</div></div>' +
+    '<span class="la">' +
+      (isDef ? '' : '<button class="btn link" data-tdef="' + t.id + '">Set default</button>') +
+      '<button class="btn link" data-tedit="' + t.id + '">Edit</button>' +
+      '<button class="btn link" data-tdel="' + t.id + '">Delete</button>' +
+    '</span></div>';
+}
+function renderTplRows() {
+  const box = $('#tlist'); if (!box) return;
+  const list = tplList();
+  const noneRow = '<div class="lrow"><div class="lmain"><div class="lt">No template' +
+    '<span class="lchip">Compact</span>' +
+    (S.tplDef === 'none' ? '<span class="lchip">Default</span>' : '') +
+    '</div><div class="lb">Built-in compact layout — saved templates are kept; set any template as default to use it again</div></div>' +
+    '<span class="la">' + (S.tplDef === 'none' ? '' : '<button class="btn link" data-tdef="none">Use</button>') + '</span></div>';
+  box.innerHTML = list.length ? noneRow + list.map(tplRowHTML).join('') : '<div class="empty">No templates yet — the built-in compact layout is used</div>';
+  const cur = $('#t_cur');
+  if (cur) {
+    const a = activeTpl();
+    cur.textContent = a.tpl
+      ? 'In use: ' + a.tpl.name + (a.matched === 'customer' ? ' (matched by customer)' : ' (default)')
+      : 'In use: built-in compact layout' + (S.tplDef === 'none' && list.length ? ' (no template)' : '');
+  }
+}
+function tplForm(on) {
+  const f = $('#tform'); if (!f) return;
+  f.hidden = !on;
+  const b = $('#t_add'); if (b) b.textContent = TEDIT ? 'Update' : 'Add';
+}
+function openTpls() {
+  TEDIT = null;
+  const body =
+    '<p class="hint">Templates shape the Quote text · <code>{customer}</code> <code>{date}</code> <code>{etd}</code> <code>{lane}</code> <code>{carrier}</code> <code>{price}</code> <code>{pol}</code> <code>{pod}</code> are filled in, others stay as typed.</p>' +
+    '<div class="lbar"><span class="hint" id="t_cur" style="margin:0"></span>' +
+      '<div class="r" style="margin-left:auto"><button class="btn sm" id="t_new">New</button></div></div>' +
+    '<div id="tlist" class="llist"></div>' +
+    '<div class="lform" id="tform" hidden>' +
+      '<div class="mgrid" style="grid-template-columns:1fr 1fr">' +
+        '<label class="fld"><span>Name</span><input id="t_name" placeholder="e.g. Email quote"></label>' +
+        '<label class="fld"><span>Customer (optional)</span><input id="t_cust" placeholder="Auto-apply for this customer"></label>' +
+      '</div>' +
+      '<label class="fld mt"><span>Body layout</span><select id="t_body">' +
+        '<option value="compact">Compact — current layout</option>' +
+        '<option value="standard">Numbered list</option>' +
+        '<option value="email">Email</option>' +
+      '</select></label>' +
+      '<label class="fld mt"><span>Header (before rates)</span><textarea id="t_head" rows="2" placeholder="e.g. Hi {customer}, rates for {lane} ({date}):"></textarea></label>' +
+      '<label class="fld mt"><span>Footer (after rates)</span><textarea id="t_foot" rows="2" placeholder="e.g. Rates valid as marked. {carrier}"></textarea></label>' +
+      '<div class="schips" id="t_vars"></div>' +
+      '<div class="mt" style="display:flex;gap:var(--s1)"><button class="btn sm primary" id="t_add">Add</button>' +
+      '<button class="btn quiet sm" id="t_cancel">Cancel</button></div>' +
+    '</div>';
+  modal('Quote templates', body, 'Done', () => {});
+  const m = $('#modal');
+  const cancel = m.querySelector('[data-c]'); if (cancel) cancel.hidden = true;
+  const q = s => m.querySelector(s);
+  renderTplRows();
+  const varBox = q('#t_vars');
+  varBox.innerHTML = TPL_VARS.map(v => '<button type="button" class="schip" data-tv="' + '{' + v + '}">' + '{' + v + '}</button>').join('');
+  let lastTa = q('#t_head');
+  ['#t_head', '#t_foot'].forEach(s => { q(s).addEventListener('focus', () => { lastTa = q(s); }); });
+  varBox.onclick = e => {
+    const b = e.target.closest('[data-tv]'); if (!b) return;
+    const ta = lastTa || q('#t_head');
+    const v = b.dataset.tv;
+    const st = ta.selectionStart == null ? ta.value.length : ta.selectionStart;
+    const en = ta.selectionEnd == null ? ta.value.length : ta.selectionEnd;
+    ta.value = ta.value.slice(0, st) + v + ta.value.slice(en);
+    ta.focus();
+    try { ta.setSelectionRange(st + v.length, st + v.length); } catch (err) {}
+  };
+  if (!tplList().length) { tplForm(true); q('#t_name').focus(); }
+  else { const dk = m.querySelector('[data-k]'); if (dk) dk.focus(); }
+  q('#t_new').onclick = () => {
+    TEDIT = null;
+    q('#t_name').value = ''; q('#t_cust').value = ''; q('#t_body').value = 'compact';
+    q('#t_head').value = ''; q('#t_foot').value = '';
+    tplForm(true); q('#t_name').focus();
+  };
+  q('#t_cancel').onclick = () => { TEDIT = null; tplForm(false); };
+  q('#t_add').onclick = () => {
+    const name = q('#t_name').value.trim();
+    if (!name) { toast('Name the template first'); return; }
+    const list = tplList();
+    if (list.some(x => x.id !== TEDIT && String(x.name || '').toLowerCase() === name.toLowerCase())) {
+      toast('Template name already used'); return;
+    }
+    const data = {
+      name: name,
+      body: ['compact', 'standard', 'email'].indexOf(q('#t_body').value) >= 0 ? q('#t_body').value : 'compact',
+      header: q('#t_head').value,
+      footer: q('#t_foot').value,
+      customer: q('#t_cust').value.trim(),
+      ts: Date.now()
+    };
+    if (!Array.isArray(S.tpls)) S.tpls = [];
+    if (TEDIT) {
+      const ex = S.tpls.find(x => x.id === TEDIT);
+      if (ex) Object.assign(ex, data);
+      TEDIT = null;
+    } else {
+      const rec = Object.assign({ id: uid() }, data);
+      S.tpls.push(rec);
+      if (!S.tplDef) S.tplDef = rec.id;
+    }
+    tplClean(); save(); renderTplRows(); tplForm(false);
+    q('#t_name').value = ''; q('#t_cust').value = ''; q('#t_body').value = 'compact';
+    q('#t_head').value = ''; q('#t_foot').value = '';
+    if ($('#out')) drawOut();
+  };
+  q('#tlist').onclick = e => {
+    const ed = e.target.closest('[data-tedit]'), del = e.target.closest('[data-tdel]'), def = e.target.closest('[data-tdef]');
+    if (ed) {
+      const t = tplList().find(x => x.id === ed.dataset.tedit); if (!t) return;
+      TEDIT = t.id;
+      q('#t_name').value = t.name || '';
+      q('#t_cust').value = t.customer || '';
+      q('#t_body').value = t.body || 'compact';
+      q('#t_head').value = t.header || '';
+      q('#t_foot').value = t.footer || '';
+      tplForm(true);
+      q('#tform').scrollIntoView({ block: 'nearest' });
+      q('#t_name').focus();
+    }
+    if (del) {
+      S.tpls = tplList().filter(x => x.id !== del.dataset.tdel);
+      if (TEDIT === del.dataset.tdel) { TEDIT = null; tplForm(false); }
+      tplClean(); save(); renderTplRows();
+      if ($('#out')) drawOut();
+    }
+    if (def) {
+      S.tplDef = def.dataset.tdef;
+      save(); renderTplRows();
+      if ($('#out')) drawOut();
+    }
+  };
+  suggester(q('#t_cust'), () => S.customers.map(c => c.name));
+}
+$('#btnTpl').onclick = openTpls;
 $('#btnLocal').onclick = openLocals;
 $('#btnReset').onclick = () => { QDIRTY = false; drawOut(true); };
 
@@ -2929,6 +3330,7 @@ $('#recTable').addEventListener('click', e => {
 /* ---------- 键盘 ---------- */
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
+    if (typeof DATE_OPEN !== 'undefined' && DATE_OPEN) { setDateOpen(false); e.preventDefault(); return; }
     const m = $('#modal');
     if (m && !m.classList.contains('hidden')) { hideModal(); e.preventDefault(); }
     return;
@@ -3253,7 +3655,36 @@ function mergeIn(o) {
     if (!ex) { S.locals.push(Object.assign({ id: uid() }, l)); lAdd++; }
     else if (num(l.ts) > num(ex.ts)) Object.assign(ex, l, { id: ex.id });
   });
-  return { add, upd, skip, cAdd, qAdd, lAdd };
+  let tAdd = 0;
+  const tlist = Array.isArray(o.tpls) ? o.tpls.filter(t => t && typeof t === 'object' && String(t.name || '').trim()) : [];
+  tlist.forEach(t => {
+    if (!Array.isArray(S.tpls)) S.tpls = [];
+    const nm = String(t.name).trim().toLowerCase();
+    const ex = S.tpls.find(x => String(x.name || '').trim().toLowerCase() === nm);
+    const body = ['compact', 'standard', 'email'].indexOf(t.body) >= 0 ? t.body : 'compact';
+    const data = {
+      name: String(t.name).trim(), body: body,
+      header: String(t.header == null ? '' : t.header), footer: String(t.footer == null ? '' : t.footer),
+      customer: String(t.customer || '').trim(), ts: Number(t.ts) || Date.now()
+    };
+    if (!ex) {
+      const tid = String(t.id || '');
+      S.tpls.push(Object.assign({ id: (tid && !S.tpls.some(x => x.id === tid)) ? tid : uid() }, data)); tAdd++;
+    }
+    else if (num(t.ts) > num(ex.ts)) Object.assign(ex, data);
+  });
+  if (typeof o.tplDef === 'string' && o.tplDef && Array.isArray(S.tpls)) {
+    if (o.tplDef === 'none') {
+      if (!S.tplDef && S.tpls.length) S.tplDef = 'none';
+    } else {
+      const dt = S.tpls.find(x => x.id === o.tplDef || String(x.name || '').trim().toLowerCase() === o.tplDef.trim().toLowerCase());
+      if (dt && !S.tplDef) S.tplDef = dt.id;
+    }
+  }
+  if (S.tplDef === 'none') { if (!Array.isArray(S.tpls) || !S.tpls.length) delete S.tplDef; }
+  else if (S.tplDef && !(Array.isArray(S.tpls) && S.tpls.some(t => t.id === S.tplDef))) delete S.tplDef;
+  if (Array.isArray(S.tpls) && !S.tpls.length) delete S.tpls;
+  return { add, upd, skip, cAdd, qAdd, lAdd, tAdd };
 }
 $('#fileIn').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
@@ -3272,7 +3703,7 @@ $('#fileIn').onchange = e => {
         o = { rates: csvToRates(t) };
         if (!o.rates.length) throw new Error('no rows');
       }
-      if (!Array.isArray(o.rates)) throw new Error('bad shape');
+      if (!Array.isArray(o.rates) && !Array.isArray(o.tpls)) throw new Error('bad shape');
       const n = mergeIn(o);
       save(); drawLib(); drawRec();
       if ((location.hash || '').slice(1) === 'quote') drawQuote();
@@ -3280,7 +3711,8 @@ $('#fileIn').onchange = e => {
       if (n.add) bits.push('+' + n.add);
       if (n.upd) bits.push(n.upd + ' updated');
       if (n.qAdd) bits.push('+' + n.qAdd + ' quotes');
-      const changed = !!(n.add || n.upd || n.qAdd || n.cAdd || n.lAdd);
+      if (n.tAdd) bits.push('+' + n.tAdd + ' templates');
+      const changed = !!(n.add || n.upd || n.qAdd || n.cAdd || n.lAdd || n.tAdd);
       if (changed && n.skip) bits.push(n.skip + ' skipped');
       if (!changed) toast('Nothing new · ' + n.skip + ' skipped');
       else toast('Merged' + (bits.length ? ' ' + bits.join(' · ') : ''));

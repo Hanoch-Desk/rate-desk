@@ -2,7 +2,7 @@
 
 /* Offline shell for Rate Desk (GitHub Pages: /rate-desk/).
  * Caches the app page only; the xlsx reader still comes from the CDN on demand. */
-const CACHE_NAME = 'rate-desk-shell-v2';
+const CACHE_NAME = 'rate-desk-shell-v3';
 const APP_URL = new URL('./index.html', self.location.href).href;
 const SHELL_URLS = [
   new URL('./', self.location.href).href,
