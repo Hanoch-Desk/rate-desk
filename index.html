@@ -1577,349 +1577,358 @@ const RateForm = (() => {
 })();
 
 /* ---------- 录入 ---------- */
-let PARSED = [];
-const P_COLS = [
-  ['carrier', 'Carrier', 11], ['pol', 'POL', 10], ['pod', 'POD', 10],
-  ['p20', '20GP', 6], ['p40', '40HQ', 6], ['air', 'Air', 4], ['etdMode', 'Type', 7],
-  ['etd', 'Date', 9], ['tt', 'TT', 6], ['fd', 'Free', 4], ['note', 'Note', 9],
-  ['scope', 'Scope', 8]
-];
-const SCOPE_CANON = { origin: 'Origin', destination: 'Destination', ows: 'OWS', demurrage: 'Demurrage', detention: 'Detention', customs: 'Customs' };
-function canonScope(s) { const k = String(s || '').trim(); return SCOPE_CANON[k.toLowerCase()] || k; }
-function rowAmount(r) {
-  const cur = String(r.curr || 'USD').toUpperCase();
-  const sea = [r.p20, r.p40].map(x => String(x == null ? '' : x).trim()).filter(Boolean).join('/');
-  if (sea) return cur + ' ' + sea;
-  const air = String(r.air || '').trim();
-  return air ? cur + ' ' + air + '/KG' : '';
-}
-/* 给某行打了 scope，就把这条费用写进 Local charges：label = 船司，正文 carrier: "币种金额" */
-function syncScopeRow(r, quiet) {
-  const scope = canonScope(r.scope);
-  if (!scope || !rowAmount(r)) {
-    if (r.lid) {
-      const i = S.locals.findIndex(x => x.id === r.lid);
-      if (i >= 0) S.locals.splice(i, 1);
-      r.lid = null; save();
-    }
-    return;
+const Entry = (() => {
+  let parsed = [];
+  const P_COLS = [
+    ['carrier', 'Carrier', 11], ['pol', 'POL', 10], ['pod', 'POD', 10],
+    ['p20', '20GP', 6], ['p40', '40HQ', 6], ['air', 'Air', 4], ['etdMode', 'Type', 7],
+    ['etd', 'Date', 9], ['tt', 'TT', 6], ['fd', 'Free', 4], ['note', 'Note', 9],
+    ['scope', 'Scope', 8]
+  ];
+  const SCOPE_CANON = { origin: 'Origin', destination: 'Destination', ows: 'OWS', demurrage: 'Demurrage', detention: 'Detention', customs: 'Customs' };
+  function canonScope(s) { const k = String(s || '').trim(); return SCOPE_CANON[k.toLowerCase()] || k; }
+  function rowAmount(r) {
+    const cur = String(r.curr || 'USD').toUpperCase();
+    const sea = [r.p20, r.p40].map(x => String(x == null ? '' : x).trim()).filter(Boolean).join('/');
+    if (sea) return cur + ' ' + sea;
+    const air = String(r.air || '').trim();
+    return air ? cur + ' ' + air + '/KG' : '';
   }
-  const label = String(r.carrier || '').trim() || 'Local';
-  const body = label + ': "' + rowAmount(r) + '"';
-  let l = r.lid ? S.locals.find(x => x.id === r.lid) : null;
-  if (!l) {
-    /* 同 scope 同 label 同金额已有条目就复用，不重复堆叠 */
-    l = S.locals.find(x => String(x.scope || '') === scope && String(x.label || '') === label && String(x.body || '') === body) || null;
-    if (l) { r.lid = l.id; save(); return; }
-    l = { id: uid(), scope: scope, label: label, body: body, ts: Date.now() };
-    S.locals.push(l); r.lid = l.id;
-    if (!quiet) toast('Added to local charges');
-  } else {
-    Object.assign(l, { scope: scope, label: label, body: body, ts: Date.now() });
-  }
-  save();
-}
-
-function renderPreview() {
-  const t = $('#pTable');
-  let h = '<colgroup>';
-  P_COLS.forEach(c => { h += '<col style="width:' + c[2] + '%">'; });
-  h += '<col style="width:4%"></colgroup><thead><tr>';
-  const NUMK = ['p20', 'p40', 'air', 'tt', 'fd'];
-  P_COLS.forEach(c => { h += '<th' + (NUMK.indexOf(c[0]) >= 0 ? ' class="n"' : '') + '>' + c[1] + '</th>'; });
-  h += '<th></th></tr></thead><tbody>';
-  PARSED.forEach((r, i) => {
-    h += '<tr>';
-    P_COLS.forEach(c => {
-      if (c[0] === 'etdMode') {
-        h += '<td><select class="cell" data-i="' + i + '" data-f="etdMode">' +
-          '<option value="ETD"' + (r.etdMode === 'ETD' ? ' selected' : '') + '>ETD</option>' +
-          '<option value="VALID"' + (r.etdMode === 'VALID' ? ' selected' : '') + '>Valid</option></select></td>';
-      } else {
-        h += '<td><input class="cell' + (c[0] === 'p20' || c[0] === 'p40' || c[0] === 'air' || c[0] === 'tt' || c[0] === 'fd' ? ' mono' : '') +
-          (c[0] === 'etd' && r.etdBad ? ' bad' : '') +
-          '" data-i="' + i + '" data-f="' + c[0] + '"' + (c[0] === 'scope' ? ' placeholder="—"' : '') +
-          (c[0] === 'etd' && !r.etd && r.cls ? ' placeholder="CLS ' + esc(r.cls) + '"' : '') +
-          (c[0] === 'etd' && r.etdBad ? ' title="Not a real date — ignored"' : '') +
-          ((['carrier', 'pol', 'pod', 'note'].indexOf(c[0]) >= 0 && r[c[0]] !== '') ? ' title="' + esc(r[c[0]]) + '"' : '') +
-          ' value="' + esc(r[c[0]]) + '"></td>';
+  /* 给某行打了 scope，就把这条费用写进 Local charges：label = 船司，正文 carrier: "币种金额" */
+  function syncScopeRow(r, quiet) {
+    const scope = canonScope(r.scope);
+    if (!scope || !rowAmount(r)) {
+      if (r.lid) {
+        const i = S.locals.findIndex(x => x.id === r.lid);
+        if (i >= 0) S.locals.splice(i, 1);
+        r.lid = null; save();
       }
-    });
-    h += '<td><button class="btn link" data-x="' + i + '" aria-label="Remove row ' + (i + 1) + '">×</button></td></tr>';
-  });
-  h += '</tbody>';
-  t.innerHTML = h;
-  $('#pCount').textContent = PARSED.length + (PARSED.length === 1 ? ' row' : ' rows');
-  $('#preview').classList.toggle('hidden', PARSED.length === 0);
-}
-$('#pTable').addEventListener('input', e => {
-  const el = e.target, i = el.dataset.i;
-  if (i === undefined || !el.dataset.f) return;
-  PARSED[+i][el.dataset.f] = el.value;
-});
-$('#pTable').addEventListener('change', e => {
-  const el = e.target, i = el.dataset.i;
-  if (i === undefined || !el.dataset.f) return;
-  PARSED[+i][el.dataset.f] = el.value;
-  const r = PARSED[+i];
-  if (el.dataset.f === 'pol') r._pol0 = el.value;
-  if (el.dataset.f === 'pod') r._pod0 = el.value;
-  if (el.dataset.f === 'etd') {
-    r.etdBad = el.value.trim() && badDate(el.value) ? 1 : 0;
-    el.classList.toggle('bad', !!r.etdBad);
-    el.title = r.etdBad ? 'Not a real date — ignored' : '';
-  }
-  if (el.dataset.f === 'scope' || (r.lid && ['carrier', 'p20', 'p40', 'air'].indexOf(el.dataset.f) >= 0)) {
-    if (el.dataset.f === 'scope') el.value = canonScope(el.value);
-    syncScopeRow(r);
-  }
-});
-$('#pTable').addEventListener('click', e => {
-  const b = e.target.closest('[data-x]');
-  if (!b) return;
-  const r = PARSED[+b.dataset.x];
-  if (r && r.lid) {
-    const k = S.locals.findIndex(x => x.id === r.lid);
-    if (k >= 0) S.locals.splice(k, 1);
+      return;
+    }
+    const label = String(r.carrier || '').trim() || 'Local';
+    const body = label + ': "' + rowAmount(r) + '"';
+    let l = r.lid ? S.locals.find(x => x.id === r.lid) : null;
+    if (!l) {
+      /* 同 scope 同 label 同金额已有条目就复用，不重复堆叠 */
+      l = S.locals.find(x => String(x.scope || '') === scope && String(x.label || '') === label && String(x.body || '') === body) || null;
+      if (l) { r.lid = l.id; save(); return; }
+      l = { id: uid(), scope: scope, label: label, body: body, ts: Date.now() };
+      S.locals.push(l); r.lid = l.id;
+      if (!quiet) toast('Added to local charges');
+    } else {
+      Object.assign(l, { scope: scope, label: label, body: body, ts: Date.now() });
+    }
     save();
   }
-  PARSED.splice(+b.dataset.x, 1);
-  renderPreview();
-});
-/* 回车往下一行同一列，像表格一样改 */
-$('#pTable').addEventListener('keydown', e => {
-  if (e.key !== 'Enter' || e.ctrlKey || e.metaKey) return;
-  const cell = e.target.closest('[data-i]');
-  if (!cell) return;
-  const i = +cell.dataset.i, f = cell.dataset.f;
-  if (isNaN(i) || !f) return;
-  e.preventDefault();
-  const nx = $('#pTable').querySelector('[data-i="' + (i + 1) + '"][data-f="' + f + '"]');
-  if (nx) { nx.focus(); if (nx.select) nx.select(); }
-  else $('#btnSaveRows').focus();
-});
 
-let LAST_TXT = null;
-function parseNow(silent) {
-  const txt = $('#paste').value;
-  LAST_TXT = txt;
-  if (!txt.trim()) { PARSED = []; renderPreview(); if (!silent) toast('Paste a rate first'); return []; }
-  const bp = $('#bPol').value.trim(), bd = $('#bPod').value.trim(), src = $('#bSrc').value.trim();
-  PARSED = parseText(txt);
-  PARSED.forEach(r => { r._pol0 = r.pol; r._pod0 = r.pod; });
-  /* 手填的 POL/POD/Source 优先：填了就覆盖解析结果，没填才用文本里的 */
-  PARSED.forEach(r => {
-    r.pol = bp || r._pol0 || '';
-    r.pod = bd || r._pod0 || '';
-    r.source = src;
-  });
-  renderPreview();
-  if (silent === 'quiet') { /* 边打边识别，不打扰 */ }
-  else if (silent) { if (PARSED.length) toast(PARSED.length + ' rows parsed'); }
-  else toast(PARSED.length ? PARSED.length + ' rows — check and save' : 'Nothing parsed — add manually');
-  return PARSED;
-}
-/* ---------- 拖入文件：.xlsx / .xls / .csv ---------- */
-let XLSX_P = null;
-function loadXLSX() {
-  if (window.XLSX) return Promise.resolve(window.XLSX);
-  if (XLSX_P) return XLSX_P;
-  const urls = [
-    'https://fastly.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
-  ];
-  XLSX_P = new Promise((res, rej) => {
-    let i = 0;
-    const next = () => {
-      if (i >= urls.length) { XLSX_P = null; rej(new Error('reader failed')); return; }
-      let s = null;
-      try {
-        s = document.createElement('script');
-        s.src = urls[i++];
-        let handled = false;
-        const failed = () => {
-          if (handled) return;
-          handled = true;
-          if (s.parentNode) s.parentNode.removeChild(s);
-          next();
-        };
-        s.onload = () => {
-          if (handled) return;
-          if (window.XLSX) { handled = true; res(window.XLSX); }
-          else failed();
-        };
-        s.onerror = failed;
-        document.head.appendChild(s);
-      } catch (e) {
-        if (s && s.parentNode) s.parentNode.removeChild(s);
-        XLSX_P = null;
-        rej(e);
-      }
-    };
-    next();
-  });
-  return XLSX_P;
-}
-function dedupeRatesList(list) {
-  const seen = {}, out = [];
-  list.forEach(r => {
-    const k = [r.carrier, r.pol, r.pod, r.via, r.p20, r.p40, r.etd, r.cls].join('|');
-    if (seen[k]) return;
-    seen[k] = 1; out.push(r);
-  });
-  return out;
-}
-function setParsedFromFile(recs, label) {
-  PARSED = recs.map(r => { r._pol0 = r.pol; r._pod0 = r.pod; return r; });
-  LAST_TXT = '';
-  $('#paste').value = '';
-  renderPreview();
-  toast(PARSED.length + ' rows from ' + label);
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-async function ingestFile(file) {
-  const name = (file && file.name) || 'file';
-  const lower = name.toLowerCase();
-  if (/\.(csv|txt|tsv)$/.test(lower)) {
-    const buf = await file.arrayBuffer();
-    let txt = new TextDecoder('utf-8').decode(buf);
-    if (/\uFFFD/.test(txt)) { try { txt = new TextDecoder('gb18030').decode(buf); } catch (e) {} }
-    $('#paste').value = txt;
-    parseNow(true);
-    return;
-  }
-  if (/\.(xlsx|xlsm|xlsb|xls)$/.test(lower)) {
-    toast('Reading ' + name + '…');
-    let XLSX;
-    try { XLSX = await loadXLSX(); }
-    catch (e) { toast('Could not load the spreadsheet reader — check network'); return; }
-    let wb;
-    try {
-      const buf = await file.arrayBuffer();
-      wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
-    } catch (e) { toast('Could not read ' + name); return; }
-    let recs = [];
-    wb.SheetNames.forEach(sn => {
-      const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, blankrows: false, defval: '' });
-      recs = recs.concat(parseGridRows(rows));
+  function renderPreview() {
+    const t = $('#pTable');
+    let h = '<colgroup>';
+    P_COLS.forEach(c => { h += '<col style="width:' + c[2] + '%">'; });
+    h += '<col style="width:4%"></colgroup><thead><tr>';
+    const NUMK = ['p20', 'p40', 'air', 'tt', 'fd'];
+    P_COLS.forEach(c => { h += '<th' + (NUMK.indexOf(c[0]) >= 0 ? ' class="n"' : '') + '>' + c[1] + '</th>'; });
+    h += '<th></th></tr></thead><tbody>';
+    parsed.forEach((r, i) => {
+      h += '<tr>';
+      P_COLS.forEach(c => {
+        if (c[0] === 'etdMode') {
+          h += '<td><select class="cell" data-i="' + i + '" data-f="etdMode">' +
+            '<option value="ETD"' + (r.etdMode === 'ETD' ? ' selected' : '') + '>ETD</option>' +
+            '<option value="VALID"' + (r.etdMode === 'VALID' ? ' selected' : '') + '>Valid</option></select></td>';
+        } else {
+          h += '<td><input class="cell' + (c[0] === 'p20' || c[0] === 'p40' || c[0] === 'air' || c[0] === 'tt' || c[0] === 'fd' ? ' mono' : '') +
+            (c[0] === 'etd' && r.etdBad ? ' bad' : '') +
+            '" data-i="' + i + '" data-f="' + c[0] + '"' + (c[0] === 'scope' ? ' placeholder="—"' : '') +
+            (c[0] === 'etd' && !r.etd && r.cls ? ' placeholder="CLS ' + esc(r.cls) + '"' : '') +
+            (c[0] === 'etd' && r.etdBad ? ' title="Not a real date — ignored"' : '') +
+            ((['carrier', 'pol', 'pod', 'note'].indexOf(c[0]) >= 0 && r[c[0]] !== '') ? ' title="' + esc(r[c[0]]) + '"' : '') +
+            ' value="' + esc(r[c[0]]) + '"></td>';
+        }
+      });
+      h += '<td><button class="btn link" data-x="' + i + '" aria-label="Remove row ' + (i + 1) + '">×</button></td></tr>';
     });
-    recs = dedupeRatesList(recs);
-    if (!recs.length) { toast('No rate table found in ' + name); return; }
-    setParsedFromFile(recs, name);
-    return;
+    h += '</tbody>';
+    t.innerHTML = h;
+    $('#pCount').textContent = parsed.length + (parsed.length === 1 ? ' row' : ' rows');
+    $('#preview').classList.toggle('hidden', parsed.length === 0);
   }
-  toast('Drop .xlsx, .xls or .csv');
-}
-(function initDrop() {
-  const dz = $('#v-in'), box = $('#paste');
-  if (!dz || !box) return;
-  let depth = 0;
-  const hasFiles = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') >= 0;
-  const on = () => box.classList.add('dz');
-  const off = () => { depth = 0; box.classList.remove('dz'); };
-  dz.addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); depth++; on(); });
-  dz.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); on(); });
-  dz.addEventListener('dragleave', e => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) box.classList.remove('dz'); });
-  dz.addEventListener('drop', e => {
-    if (!hasFiles(e)) return;
-    e.preventDefault(); off();
-    const f = e.dataTransfer.files && e.dataTransfer.files[0];
-    if (f) ingestFile(f);
+  $('#pTable').addEventListener('input', e => {
+    const el = e.target, i = el.dataset.i;
+    if (i === undefined || !el.dataset.f) return;
+    parsed[+i][el.dataset.f] = el.value;
   });
-  window.addEventListener('dragend', off);
-  window.addEventListener('blur', off);
-})();
-
-/* 改 POL/POD/Source 立即覆盖到当前预览，不用重新粘一次 */
-function applyBar() {
-  if (!PARSED.length) return;
-  const bp = $('#bPol').value.trim(), bd = $('#bPod').value.trim(), src = $('#bSrc').value.trim();
-  PARSED.forEach(r => {
-    r.pol = bp || r._pol0 || '';
-    r.pod = bd || r._pod0 || '';
-    r.source = src;
-  });
-  renderPreview();
-}
-const applyBarSoon = debounce(applyBar, 120);
-['#bPol', '#bPod', '#bSrc'].forEach(s => $(s).addEventListener('input', applyBarSoon));
-/* 港口/来源也给候选：↑↓ 选，Enter 取 */
-suggester($('#bPol'), () => S.rates.map(r => r.pol).concat(PORTS.map(p => p[1])));
-suggester($('#bPod'), () => S.rates.map(r => r.pod).concat(PORTS.map(p => p[1])));
-suggester($('#bSrc'), () => S.rates.map(r => r.source));
-/* 粘贴时把连续空格（含全角/不换行空格）压成单个；保留 Tab 与换行，避免破坏表格粘贴 */
-$('#paste').addEventListener('paste', e => {
-  const cd = e.clipboardData || window.clipboardData;
-  if (!cd) return;
-  const raw = cd.getData('text/plain');
-  if (!raw) return;
-  const norm = raw.replace(/[  　]{2,}/g, ' ');
-  if (norm === raw) return;
-  e.preventDefault();
-  const ta = $('#paste');
-  let ok = false;
-  try { ok = document.execCommand('insertText', false, norm); } catch (err) { ok = false; }
-  if (!ok) {
-    const a = ta.selectionStart, b = ta.selectionEnd;
-    ta.setRangeText(norm, a, b, 'end');
-    ta.dispatchEvent(new Event('input', { bubbles: true }));
-  }
-});
-/* 粘完即识别；手打/改字也识别，400ms 防抖 */
-$('#paste').addEventListener('paste', () => setTimeout(() => parseNow(true), 40));
-const autoParse = debounce(() => {
-  if ($('#paste').value === LAST_TXT) return;
-  parseNow('quiet');
-}, 400);
-$('#paste').addEventListener('input', autoParse);
-$('#paste').addEventListener('change', () => { if ($('#paste').value.trim()) parseNow(true); });
-$('#btnDropRows').onclick = () => { PARSED = []; renderPreview(); };
-
-$('#btnManual').onclick = () => {
-  modal('Add a rate', RateForm.rowFields({ pol: $('#bPol').value, pod: $('#bPod').value, etdMode: 'ETD' }), 'Save', m => {
-    const v = RateForm.readModal(m);
-    if (!v.pol || !v.pod) { toast('POL and POD are required'); return false; }
-    v.id = uid(); v.curr = 'USD'; v.source = $('#bSrc').value.trim(); v.ts = Date.now();
-    S.rates.unshift(v); save(); toast('Saved to rates'); go('lib');
-  });
-};
-$('#btnSaveRows').onclick = () => {
-  if ($('#paste').value.trim() && $('#paste').value !== LAST_TXT) parseNow('quiet');
-  const ok = PARSED.filter(r => r.pod && (r.p20 !== '' || r.p40 !== '' || r.air !== ''));
-  if (!ok.length) { toast('No complete rows to save'); return; }
-  let add = 0, upd = 0;
-  const ids = [];
-  ok.forEach(r => {
-    /* 同船司同航线视为新报价，覆盖旧价，不堆重复行（拼写差异按同一家算） */
-    const ex = r.carrier ? S.rates.find(x => normKey(x.carrier) === normKey(r.carrier) && normKey(x.pol) === normKey(r.pol) && normKey(x.pod) === normKey(r.pod) && (x.curr || 'USD').toUpperCase() === (r.curr || 'USD').toUpperCase()) : null;
-    if (ex) {
-      if (r.p40 !== '' && String(ex.p40) !== String(r.p40)) { ex.prev40 = ex.p40; ex.prev20 = ex.p20; }
-      if (r.p20 !== '' && String(ex.p20) !== String(r.p20)) ex.prev20 = ex.p20;
-      Object.assign(ex, RateForm.mergeFields({
-        p20: r.p20, p40: r.p40, air: r.air,
-        etdMode: r.etd === '' ? '' : r.etdMode, etd: r.etd, cls: r.cls,
-        validFrom: r.validFrom, validTo: r.validTo,
-        tt: r.tt, fd: r.fd, note: r.note, source: r.source,
-        charges: (r.charges && r.charges.length) ? r.charges.slice() : (r._grid ? [] : undefined)
-      }), { ts: Date.now() });
-      ids.push(ex.id); upd++;
-    } else {
-      const nr = {
-        id: uid(), carrier: r.carrier, pol: r.pol, pod: r.pod, curr: r.curr || 'USD',
-        p20: r.p20, p40: r.p40, air: r.air, etdMode: r.etdMode, etd: r.etd, cls: r.cls,
-        validFrom: r.validFrom, validTo: r.validTo, tt: r.tt, fd: r.fd,
-        note: r.note, source: r.source, charges: (r.charges || []).slice(), _grid: !!r._grid, ts: Date.now()
-      };
-      S.rates.unshift(nr); ids.push(nr.id); add++;
+  $('#pTable').addEventListener('change', e => {
+    const el = e.target, i = el.dataset.i;
+    if (i === undefined || !el.dataset.f) return;
+    parsed[+i][el.dataset.f] = el.value;
+    const r = parsed[+i];
+    if (el.dataset.f === 'pol') r._pol0 = el.value;
+    if (el.dataset.f === 'pod') r._pod0 = el.value;
+    if (el.dataset.f === 'etd') {
+      r.etdBad = el.value.trim() && badDate(el.value) ? 1 : 0;
+      el.classList.toggle('bad', !!r.etdBad);
+      el.title = r.etdBad ? 'Not a real date — ignored' : '';
+    }
+    if (el.dataset.f === 'scope' || (r.lid && ['carrier', 'p20', 'p40', 'air'].indexOf(el.dataset.f) >= 0)) {
+      if (el.dataset.f === 'scope') el.value = canonScope(el.value);
+      syncScopeRow(r);
     }
   });
-  save();
-  const miss = PARSED.length - ok.length;
-  PARSED = []; renderPreview(); $('#paste').value = '';
-  QSEL = ids; QINIT = true;
-  toast('Saved ' + (add + upd) + (upd ? ' (' + upd + ' overwritten)' : '') + (miss ? ', ' + miss + ' skipped' : ''));
-  go('quote');
-};
+  $('#pTable').addEventListener('click', e => {
+    const b = e.target.closest('[data-x]');
+    if (!b) return;
+    const r = parsed[+b.dataset.x];
+    if (r && r.lid) {
+      const k = S.locals.findIndex(x => x.id === r.lid);
+      if (k >= 0) S.locals.splice(k, 1);
+      save();
+    }
+    parsed.splice(+b.dataset.x, 1);
+    renderPreview();
+  });
+  /* 回车往下一行同一列，像表格一样改 */
+  $('#pTable').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.ctrlKey || e.metaKey) return;
+    const cell = e.target.closest('[data-i]');
+    if (!cell) return;
+    const i = +cell.dataset.i, f = cell.dataset.f;
+    if (isNaN(i) || !f) return;
+    e.preventDefault();
+    const nx = $('#pTable').querySelector('[data-i="' + (i + 1) + '"][data-f="' + f + '"]');
+    if (nx) { nx.focus(); if (nx.select) nx.select(); }
+    else $('#btnSaveRows').focus();
+  });
+
+  let lastTxt = null;
+  function parseNow(silent) {
+    const txt = $('#paste').value;
+    lastTxt = txt;
+    if (!txt.trim()) { parsed = []; renderPreview(); if (!silent) toast('Paste a rate first'); return []; }
+    const bp = $('#bPol').value.trim(), bd = $('#bPod').value.trim(), src = $('#bSrc').value.trim();
+    parsed = parseText(txt);
+    parsed.forEach(r => { r._pol0 = r.pol; r._pod0 = r.pod; });
+    /* 手填的 POL/POD/Source 优先：填了就覆盖解析结果，没填才用文本里的 */
+    parsed.forEach(r => {
+      r.pol = bp || r._pol0 || '';
+      r.pod = bd || r._pod0 || '';
+      r.source = src;
+    });
+    renderPreview();
+    if (silent === 'quiet') { /* 边打边识别，不打扰 */ }
+    else if (silent) { if (parsed.length) toast(parsed.length + ' rows parsed'); }
+    else toast(parsed.length ? parsed.length + ' rows — check and save' : 'Nothing parsed — add manually');
+    return parsed;
+  }
+  /* ---------- 拖入文件：.xlsx / .xls / .csv ---------- */
+  let xlsxPromise = null;
+  function loadXLSX() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (xlsxPromise) return xlsxPromise;
+    const urls = [
+      'https://fastly.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
+    ];
+    xlsxPromise = new Promise((res, rej) => {
+      let i = 0;
+      const next = () => {
+        if (i >= urls.length) { xlsxPromise = null; rej(new Error('reader failed')); return; }
+        let s = null;
+        try {
+          s = document.createElement('script');
+          s.src = urls[i++];
+          let handled = false;
+          const failed = () => {
+            if (handled) return;
+            handled = true;
+            if (s.parentNode) s.parentNode.removeChild(s);
+            next();
+          };
+          s.onload = () => {
+            if (handled) return;
+            if (window.XLSX) { handled = true; res(window.XLSX); }
+            else failed();
+          };
+          s.onerror = failed;
+          document.head.appendChild(s);
+        } catch (e) {
+          if (s && s.parentNode) s.parentNode.removeChild(s);
+          xlsxPromise = null;
+          rej(e);
+        }
+      };
+      next();
+    });
+    return xlsxPromise;
+  }
+  function dedupeRatesList(list) {
+    const seen = {}, out = [];
+    list.forEach(r => {
+      const k = [r.carrier, r.pol, r.pod, r.via, r.p20, r.p40, r.etd, r.cls].join('|');
+      if (seen[k]) return;
+      seen[k] = 1; out.push(r);
+    });
+    return out;
+  }
+  function setParsedFromFile(recs, label) {
+    parsed = recs.map(r => { r._pol0 = r.pol; r._pod0 = r.pod; return r; });
+    lastTxt = '';
+    $('#paste').value = '';
+    renderPreview();
+    toast(parsed.length + ' rows from ' + label);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  async function ingestFile(file) {
+    const name = (file && file.name) || 'file';
+    const lower = name.toLowerCase();
+    if (/\.(csv|txt|tsv)$/.test(lower)) {
+      const buf = await file.arrayBuffer();
+      let txt = new TextDecoder('utf-8').decode(buf);
+      if (/\uFFFD/.test(txt)) { try { txt = new TextDecoder('gb18030').decode(buf); } catch (e) {} }
+      $('#paste').value = txt;
+      parseNow(true);
+      return;
+    }
+    if (/\.(xlsx|xlsm|xlsb|xls)$/.test(lower)) {
+      toast('Reading ' + name + '…');
+      let XLSX;
+      try { XLSX = await loadXLSX(); }
+      catch (e) { toast('Could not load the spreadsheet reader — check network'); return; }
+      let wb;
+      try {
+        const buf = await file.arrayBuffer();
+        wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
+      } catch (e) { toast('Could not read ' + name); return; }
+      let recs = [];
+      wb.SheetNames.forEach(sn => {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, blankrows: false, defval: '' });
+        recs = recs.concat(parseGridRows(rows));
+      });
+      recs = dedupeRatesList(recs);
+      if (!recs.length) { toast('No rate table found in ' + name); return; }
+      setParsedFromFile(recs, name);
+      return;
+    }
+    toast('Drop .xlsx, .xls or .csv');
+  }
+  (function initDrop() {
+    const dz = $('#v-in'), box = $('#paste');
+    if (!dz || !box) return;
+    let depth = 0;
+    const hasFiles = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') >= 0;
+    const on = () => box.classList.add('dz');
+    const off = () => { depth = 0; box.classList.remove('dz'); };
+    dz.addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); depth++; on(); });
+    dz.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); on(); });
+    dz.addEventListener('dragleave', e => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) box.classList.remove('dz'); });
+    dz.addEventListener('drop', e => {
+      if (!hasFiles(e)) return;
+      e.preventDefault(); off();
+      const f = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) ingestFile(f);
+    });
+    window.addEventListener('dragend', off);
+    window.addEventListener('blur', off);
+  })();
+
+  /* 改 POL/POD/Source 立即覆盖到当前预览，不用重新粘一次 */
+  function applyBar() {
+    if (!parsed.length) return;
+    const bp = $('#bPol').value.trim(), bd = $('#bPod').value.trim(), src = $('#bSrc').value.trim();
+    parsed.forEach(r => {
+      r.pol = bp || r._pol0 || '';
+      r.pod = bd || r._pod0 || '';
+      r.source = src;
+    });
+    renderPreview();
+  }
+  const applyBarSoon = debounce(applyBar, 120);
+  ['#bPol', '#bPod', '#bSrc'].forEach(s => $(s).addEventListener('input', applyBarSoon));
+  /* 港口/来源也给候选：↑↓ 选，Enter 取 */
+  suggester($('#bPol'), () => S.rates.map(r => r.pol).concat(PORTS.map(p => p[1])));
+  suggester($('#bPod'), () => S.rates.map(r => r.pod).concat(PORTS.map(p => p[1])));
+  suggester($('#bSrc'), () => S.rates.map(r => r.source));
+  /* 粘贴时把连续空格（含全角/不换行空格）压成单个；保留 Tab 与换行，避免破坏表格粘贴 */
+  $('#paste').addEventListener('paste', e => {
+    const cd = e.clipboardData || window.clipboardData;
+    if (!cd) return;
+    const raw = cd.getData('text/plain');
+    if (!raw) return;
+    const norm = raw.replace(/[  　]{2,}/g, ' ');
+    if (norm === raw) return;
+    e.preventDefault();
+    const ta = $('#paste');
+    let ok = false;
+    try { ok = document.execCommand('insertText', false, norm); } catch (err) { ok = false; }
+    if (!ok) {
+      const a = ta.selectionStart, b = ta.selectionEnd;
+      ta.setRangeText(norm, a, b, 'end');
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+  /* 粘完即识别；手打/改字也识别，400ms 防抖 */
+  $('#paste').addEventListener('paste', () => setTimeout(() => parseNow(true), 40));
+  const autoParse = debounce(() => {
+    if ($('#paste').value === lastTxt) return;
+    parseNow('quiet');
+  }, 400);
+  $('#paste').addEventListener('input', autoParse);
+  $('#paste').addEventListener('change', () => { if ($('#paste').value.trim()) parseNow(true); });
+  $('#btnDropRows').onclick = () => { parsed = []; renderPreview(); };
+
+  $('#btnManual').onclick = () => {
+    modal('Add a rate', RateForm.rowFields({ pol: $('#bPol').value, pod: $('#bPod').value, etdMode: 'ETD' }), 'Save', m => {
+      const v = RateForm.readModal(m);
+      if (!v.pol || !v.pod) { toast('POL and POD are required'); return false; }
+      v.id = uid(); v.curr = 'USD'; v.source = $('#bSrc').value.trim(); v.ts = Date.now();
+      S.rates.unshift(v); save(); toast('Saved to rates'); go('lib');
+    });
+  };
+  $('#btnSaveRows').onclick = () => {
+    if ($('#paste').value.trim() && $('#paste').value !== lastTxt) parseNow('quiet');
+    const ok = parsed.filter(r => r.pod && (r.p20 !== '' || r.p40 !== '' || r.air !== ''));
+    if (!ok.length) { toast('No complete rows to save'); return; }
+    let add = 0, upd = 0;
+    const ids = [];
+    ok.forEach(r => {
+      /* 同船司同航线视为新报价，覆盖旧价，不堆重复行（拼写差异按同一家算） */
+      const ex = r.carrier ? S.rates.find(x => normKey(x.carrier) === normKey(r.carrier) && normKey(x.pol) === normKey(r.pol) && normKey(x.pod) === normKey(r.pod) && (x.curr || 'USD').toUpperCase() === (r.curr || 'USD').toUpperCase()) : null;
+      if (ex) {
+        if (r.p40 !== '' && String(ex.p40) !== String(r.p40)) { ex.prev40 = ex.p40; ex.prev20 = ex.p20; }
+        if (r.p20 !== '' && String(ex.p20) !== String(r.p20)) ex.prev20 = ex.p20;
+        Object.assign(ex, RateForm.mergeFields({
+          p20: r.p20, p40: r.p40, air: r.air,
+          etdMode: r.etd === '' ? '' : r.etdMode, etd: r.etd, cls: r.cls,
+          validFrom: r.validFrom, validTo: r.validTo,
+          tt: r.tt, fd: r.fd, note: r.note, source: r.source,
+          charges: (r.charges && r.charges.length) ? r.charges.slice() : (r._grid ? [] : undefined)
+        }), { ts: Date.now() });
+        ids.push(ex.id); upd++;
+      } else {
+        const nr = {
+          id: uid(), carrier: r.carrier, pol: r.pol, pod: r.pod, curr: r.curr || 'USD',
+          p20: r.p20, p40: r.p40, air: r.air, etdMode: r.etdMode, etd: r.etd, cls: r.cls,
+          validFrom: r.validFrom, validTo: r.validTo, tt: r.tt, fd: r.fd,
+          note: r.note, source: r.source, charges: (r.charges || []).slice(), _grid: !!r._grid, ts: Date.now()
+        };
+        S.rates.unshift(nr); ids.push(nr.id); add++;
+      }
+    });
+    save();
+    const miss = parsed.length - ok.length;
+    parsed = []; renderPreview(); $('#paste').value = '';
+    QSEL = ids; QINIT = true;
+    toast('Saved ' + (add + upd) + (upd ? ' (' + upd + ' overwritten)' : '') + (miss ? ', ' + miss + ' skipped' : ''));
+    go('quote');
+  };
+
+  function shortcutSave() {
+    if ($('#paste').value.trim() && $('#paste').value !== lastTxt) parseNow('quiet');
+    if (parsed.length) $('#btnSaveRows').click(); else parseNow(false);
+  }
+
+  return { shortcutSave };
+})();
 </script>
 <script>
 /* ---------- 价格表 ---------- */
@@ -3349,7 +3358,7 @@ document.addEventListener('keydown', e => {
   }
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
     const v = (location.hash || '#in').slice(1);
-    if (v === 'in') { e.preventDefault(); if ($('#paste').value.trim() && $('#paste').value !== LAST_TXT) parseNow('quiet'); if (PARSED.length) $('#btnSaveRows').click(); else parseNow(false); }
+    if (v === 'in') { e.preventDefault(); Entry.shortcutSave(); }
     else if (v === 'quote') { e.preventDefault(); $('#btnCopy').click(); }
   }
 });
