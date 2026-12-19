@@ -1478,7 +1478,7 @@ function go(v) {
   if (v === 'lib') Rates.draw();
   else Rates.closeDateMenu();
   if (v === 'quote') Quote.draw();
-  if (v === 'rec') drawRec();
+  if (v === 'rec') History.draw();
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', () => go(location.hash.slice(1)));
@@ -1578,7 +1578,7 @@ const RateForm = (() => {
 
 /* ---------- 录入 ---------- */
 const Entry = (() => {
-  let parsed = [];
+  const state = { parsed: [], lastTxt: null, xlsxPromise: null };
   const P_COLS = [
     ['carrier', 'Carrier', 11], ['pol', 'POL', 10], ['pod', 'POD', 10],
     ['p20', '20GP', 6], ['p40', '40HQ', 6], ['air', 'Air', 4], ['etdMode', 'Type', 7],
@@ -1629,7 +1629,7 @@ const Entry = (() => {
     const NUMK = ['p20', 'p40', 'air', 'tt', 'fd'];
     P_COLS.forEach(c => { h += '<th' + (NUMK.indexOf(c[0]) >= 0 ? ' class="n"' : '') + '>' + c[1] + '</th>'; });
     h += '<th></th></tr></thead><tbody>';
-    parsed.forEach((r, i) => {
+    state.parsed.forEach((r, i) => {
       h += '<tr>';
       P_COLS.forEach(c => {
         if (c[0] === 'etdMode') {
@@ -1650,19 +1650,19 @@ const Entry = (() => {
     });
     h += '</tbody>';
     t.innerHTML = h;
-    $('#pCount').textContent = parsed.length + (parsed.length === 1 ? ' row' : ' rows');
-    $('#preview').classList.toggle('hidden', parsed.length === 0);
+    $('#pCount').textContent = state.parsed.length + (state.parsed.length === 1 ? ' row' : ' rows');
+    $('#preview').classList.toggle('hidden', state.parsed.length === 0);
   }
   $('#pTable').addEventListener('input', e => {
     const el = e.target, i = el.dataset.i;
     if (i === undefined || !el.dataset.f) return;
-    parsed[+i][el.dataset.f] = el.value;
+    state.parsed[+i][el.dataset.f] = el.value;
   });
   $('#pTable').addEventListener('change', e => {
     const el = e.target, i = el.dataset.i;
     if (i === undefined || !el.dataset.f) return;
-    parsed[+i][el.dataset.f] = el.value;
-    const r = parsed[+i];
+    state.parsed[+i][el.dataset.f] = el.value;
+    const r = state.parsed[+i];
     if (el.dataset.f === 'pol') r._pol0 = el.value;
     if (el.dataset.f === 'pod') r._pod0 = el.value;
     if (el.dataset.f === 'etd') {
@@ -1678,13 +1678,13 @@ const Entry = (() => {
   $('#pTable').addEventListener('click', e => {
     const b = e.target.closest('[data-x]');
     if (!b) return;
-    const r = parsed[+b.dataset.x];
+    const r = state.parsed[+b.dataset.x];
     if (r && r.lid) {
       const k = S.locals.findIndex(x => x.id === r.lid);
       if (k >= 0) S.locals.splice(k, 1);
       save();
     }
-    parsed.splice(+b.dataset.x, 1);
+    state.parsed.splice(+b.dataset.x, 1);
     renderPreview();
   });
   /* 回车往下一行同一列，像表格一样改 */
@@ -1700,39 +1700,37 @@ const Entry = (() => {
     else $('#btnSaveRows').focus();
   });
 
-  let lastTxt = null;
   function parseNow(silent) {
     const txt = $('#paste').value;
-    lastTxt = txt;
-    if (!txt.trim()) { parsed = []; renderPreview(); if (!silent) toast('Paste a rate first'); return []; }
+    state.lastTxt = txt;
+    if (!txt.trim()) { state.parsed = []; renderPreview(); if (!silent) toast('Paste a rate first'); return []; }
     const bp = $('#bPol').value.trim(), bd = $('#bPod').value.trim(), src = $('#bSrc').value.trim();
-    parsed = parseText(txt);
-    parsed.forEach(r => { r._pol0 = r.pol; r._pod0 = r.pod; });
+    state.parsed = parseText(txt);
+    state.parsed.forEach(r => { r._pol0 = r.pol; r._pod0 = r.pod; });
     /* 手填的 POL/POD/Source 优先：填了就覆盖解析结果，没填才用文本里的 */
-    parsed.forEach(r => {
+    state.parsed.forEach(r => {
       r.pol = bp || r._pol0 || '';
       r.pod = bd || r._pod0 || '';
       r.source = src;
     });
     renderPreview();
     if (silent === 'quiet') { /* 边打边识别，不打扰 */ }
-    else if (silent) { if (parsed.length) toast(parsed.length + ' rows parsed'); }
-    else toast(parsed.length ? parsed.length + ' rows — check and save' : 'Nothing parsed — add manually');
-    return parsed;
+    else if (silent) { if (state.parsed.length) toast(state.parsed.length + ' rows parsed'); }
+    else toast(state.parsed.length ? state.parsed.length + ' rows — check and save' : 'Nothing parsed — add manually');
+    return state.parsed;
   }
   /* ---------- 拖入文件：.xlsx / .xls / .csv ---------- */
-  let xlsxPromise = null;
   function loadXLSX() {
     if (window.XLSX) return Promise.resolve(window.XLSX);
-    if (xlsxPromise) return xlsxPromise;
+    if (state.xlsxPromise) return state.xlsxPromise;
     const urls = [
       'https://fastly.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
       'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
     ];
-    xlsxPromise = new Promise((res, rej) => {
+    state.xlsxPromise = new Promise((res, rej) => {
       let i = 0;
       const next = () => {
-        if (i >= urls.length) { xlsxPromise = null; rej(new Error('reader failed')); return; }
+        if (i >= urls.length) { state.xlsxPromise = null; rej(new Error('reader failed')); return; }
         let s = null;
         try {
           s = document.createElement('script');
@@ -1753,13 +1751,13 @@ const Entry = (() => {
           document.head.appendChild(s);
         } catch (e) {
           if (s && s.parentNode) s.parentNode.removeChild(s);
-          xlsxPromise = null;
+          state.xlsxPromise = null;
           rej(e);
         }
       };
       next();
     });
-    return xlsxPromise;
+    return state.xlsxPromise;
   }
   function dedupeRatesList(list) {
     const seen = {}, out = [];
@@ -1771,11 +1769,11 @@ const Entry = (() => {
     return out;
   }
   function setParsedFromFile(recs, label) {
-    parsed = recs.map(r => { r._pol0 = r.pol; r._pod0 = r.pod; return r; });
-    lastTxt = '';
+    state.parsed = recs.map(r => { r._pol0 = r.pol; r._pod0 = r.pod; return r; });
+    state.lastTxt = '';
     $('#paste').value = '';
     renderPreview();
-    toast(parsed.length + ' rows from ' + label);
+    toast(state.parsed.length + ' rows from ' + label);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   async function ingestFile(file) {
@@ -1833,9 +1831,9 @@ const Entry = (() => {
 
   /* 改 POL/POD/Source 立即覆盖到当前预览，不用重新粘一次 */
   function applyBar() {
-    if (!parsed.length) return;
+    if (!state.parsed.length) return;
     const bp = $('#bPol').value.trim(), bd = $('#bPod').value.trim(), src = $('#bSrc').value.trim();
-    parsed.forEach(r => {
+    state.parsed.forEach(r => {
       r.pol = bp || r._pol0 || '';
       r.pod = bd || r._pod0 || '';
       r.source = src;
@@ -1869,12 +1867,12 @@ const Entry = (() => {
   /* 粘完即识别；手打/改字也识别，400ms 防抖 */
   $('#paste').addEventListener('paste', () => setTimeout(() => parseNow(true), 40));
   const autoParse = debounce(() => {
-    if ($('#paste').value === lastTxt) return;
+    if ($('#paste').value === state.lastTxt) return;
     parseNow('quiet');
   }, 400);
   $('#paste').addEventListener('input', autoParse);
   $('#paste').addEventListener('change', () => { if ($('#paste').value.trim()) parseNow(true); });
-  $('#btnDropRows').onclick = () => { parsed = []; renderPreview(); };
+  $('#btnDropRows').onclick = () => { state.parsed = []; renderPreview(); };
 
   $('#btnManual').onclick = () => {
     modal('Add a rate', RateForm.rowFields({ pol: $('#bPol').value, pod: $('#bPod').value, etdMode: 'ETD' }), 'Save', m => {
@@ -1885,8 +1883,8 @@ const Entry = (() => {
     });
   };
   $('#btnSaveRows').onclick = () => {
-    if ($('#paste').value.trim() && $('#paste').value !== lastTxt) parseNow('quiet');
-    const ok = parsed.filter(r => r.pod && (r.p20 !== '' || r.p40 !== '' || r.air !== ''));
+    if ($('#paste').value.trim() && $('#paste').value !== state.lastTxt) parseNow('quiet');
+    const ok = state.parsed.filter(r => r.pod && (r.p20 !== '' || r.p40 !== '' || r.air !== ''));
     if (!ok.length) { toast('No complete rows to save'); return; }
     let add = 0, upd = 0;
     const ids = [];
@@ -1915,16 +1913,16 @@ const Entry = (() => {
       }
     });
     save();
-    const miss = parsed.length - ok.length;
-    parsed = []; renderPreview(); $('#paste').value = '';
+    const miss = state.parsed.length - ok.length;
+    state.parsed = []; renderPreview(); $('#paste').value = '';
     Quote.setSelection(ids);
     toast('Saved ' + (add + upd) + (upd ? ' (' + upd + ' overwritten)' : '') + (miss ? ', ' + miss + ' skipped' : ''));
     go('quote');
   };
 
   function shortcutSave() {
-    if ($('#paste').value.trim() && $('#paste').value !== lastTxt) parseNow('quiet');
-    if (parsed.length) $('#btnSaveRows').click(); else parseNow(false);
+    if ($('#paste').value.trim() && $('#paste').value !== state.lastTxt) parseNow('quiet');
+    if (state.parsed.length) $('#btnSaveRows').click(); else parseNow(false);
   }
 
   return { shortcutSave };
@@ -2007,17 +2005,22 @@ const RateTable = (() => {
 
 /* ---------- 价格表 ---------- */
 const Rates = (() => {
-  let sort = { k: '', d: 1 };
+  const state = {
+    sort: { k: '', d: 1 },
+    dates: new Set(),
+    dateMenuOpen: false,
+    dateOptions: '',
+    selected: new Set(),
+    lastSelected: null
+  };
   function dateSortVal(t) {
     const m = /(\d{1,2})[.\/-](\d{1,2})(?!\d)/.exec(t);
     if (m) return (+m[1]) * 100 + (+m[2]);
     return 0;
   }
-  /* 日期多选下拉：rateDates 为空 = 不按日期过滤 */
-  let rateDates = new Set();
-  let dateOpen = false, dateOpts = '';
+  /* 日期多选下拉：state.dates 为空 = 不按日期过滤 */
   function setDateOpen(on) {
-    dateOpen = on;
+    state.dateMenuOpen = on;
     const menu = $('#fdateMenu'), btn = $('#fdateBtn');
     if (menu) menu.classList.toggle('hidden', !on);
     if (btn) btn.setAttribute('aria-expanded', on ? 'true' : 'false');
@@ -2028,7 +2031,7 @@ const Rates = (() => {
     const boxes = menu.querySelectorAll('[data-dpick]');
     let all = boxes.length > 0;
     boxes.forEach(cb => {
-      const on = rateDates.has(cb.dataset.dpick);
+      const on = state.dates.has(cb.dataset.dpick);
       cb.checked = on;
       const opt = cb.closest('.dopt'); if (opt) opt.setAttribute('aria-selected', on ? 'true' : 'false');
       if (!on) all = false;
@@ -2038,20 +2041,20 @@ const Rates = (() => {
       dall.textContent = all ? 'Clear all' : 'Select all';
       dall.setAttribute('aria-pressed', all ? 'true' : 'false');
     }
-    const n = rateDates.size;
+    const n = state.dates.size;
     const btn = $('#fdateBtn'), lab = $('#fdateLab');
-    if (lab) lab.textContent = !n ? 'All dates' : n === 1 ? [...rateDates][0] : n + ' dates';
+    if (lab) lab.textContent = !n ? 'All dates' : n === 1 ? [...state.dates][0] : n + ' dates';
     if (btn) { btn.classList.toggle('on', n > 0); btn.title = n ? 'Filter by date · ' + n + ' selected' : 'Filter by date'; }
   }
   function drawDateMenu() {
     const dcounts = {};
     S.rates.forEach(r => { const d = dateText(r); if (d) dcounts[d] = (dcounts[d] || 0) + 1; });
-    [...rateDates].forEach(d => { if (!dcounts[d]) rateDates.delete(d); });
+    [...state.dates].forEach(d => { if (!dcounts[d]) state.dates.delete(d); });
     const vals = Object.keys(dcounts).sort((a, b) => dateSortVal(a) - dateSortVal(b) || a.localeCompare(b));
     const sig = vals.map(v => v + ':' + dcounts[v]).join('|');
     const menu = $('#fdateMenu');
-    if (menu && sig !== dateOpts) {
-      dateOpts = sig;
+    if (menu && sig !== state.dateOptions) {
+      state.dateOptions = sig;
       const st = menu.scrollTop;
       menu.innerHTML = vals.length
         ? '<button type="button" class="dall" id="fdateAll"></button><div class="dsep"></div>' +
@@ -2068,7 +2071,7 @@ const Rates = (() => {
       if (pol && r.pol !== pol) return false;
       if (pod && r.pod !== pod) return false;
       if (car && r.carrier !== car) return false;
-      if (rateDates.size && !rateDates.has(dateText(r))) return false;
+      if (state.dates.size && !state.dates.has(dateText(r))) return false;
       if (q) {
         const s = flat([r.carrier, r.pol, r.pod, r.note, r.source, r.etd].join(' '));
         if (s.indexOf(q) < 0) return false;
@@ -2077,17 +2080,16 @@ const Rates = (() => {
     }).sort((a, b) => (a.pol + a.pod).localeCompare(b.pol + b.pod) || (num(a.p40 || a.p20) || 1e9) - (num(b.p40 || b.p20) || 1e9));
   }
 
-  let rateSel = new Set();
   function draw() {
     RateTable.fillSel($('#fpol'), uniq(S.rates.map(r => r.pol)), 'All POL');
     RateTable.fillSel($('#fpod'), uniq(S.rates.map(r => r.pod)), 'All POD');
     RateTable.fillSel($('#fcar'), uniq(S.rates.map(r => r.carrier)), 'All carriers');
     drawDateMenu();
-    [...rateSel].forEach(id => { if (!S.rates.some(r => r.id === id)) rateSel.delete(id); });
-    const rows = RateTable.sortRows(filtered(), sort);
+    [...state.selected].forEach(id => { if (!S.rates.some(r => r.id === id)) state.selected.delete(id); });
+    const rows = RateTable.sortRows(filtered(), state.sort);
     $('#libN').textContent = rows.length + ' / ' + S.rates.length;
     const grp = $('#fgrp').checked;
-    const st = sort;
+    const st = state.sort;
 
     let h = grp
       ? '<colgroup><col style="width:3%"><col style="width:16%"><col style="width:10%"><col style="width:10%"><col style="width:7%"><col style="width:19%"><col style="width:5%"><col style="width:5%"><col style="width:15%"><col style="width:10%"></colgroup>'
@@ -2127,7 +2129,7 @@ const Rates = (() => {
       const dd = num(r.p40) - num(r.prev40);
       d40 = '<span class="dl ' + (dd > 0 ? 'up' : 'dn') + '" title="prev $' + fmt(r.prev40) + '">' + (dd > 0 ? '↑' : '↓') + '</span>';
     }
-    let h = '<tr' + (rateSel.has(r.id) ? ' class="on"' : '') + ' data-rrow="' + r.id + '"><td class="cb"><label><input type="checkbox" data-rpick="' + r.id + '"' + (rateSel.has(r.id) ? ' checked' : '') + ' aria-label="Select ' + esc(r.carrier || 'rate') + ' ' + esc(r.pol) + ' → ' + esc(r.pod) + '"></label></td>';
+    let h = '<tr' + (state.selected.has(r.id) ? ' class="on"' : '') + ' data-rrow="' + r.id + '"><td class="cb"><label><input type="checkbox" data-rpick="' + r.id + '"' + (state.selected.has(r.id) ? ' checked' : '') + ' aria-label="Select ' + esc(r.carrier || 'rate') + ' ' + esc(r.pol) + ' → ' + esc(r.pod) + '"></label></td>';
     if (!grp) h += '<td title="' + esc(r.pol + ' → ' + r.pod) + '">' + esc(r.pol) + ' → ' + esc(r.pod) + '</td>';
     h += '<td class="car" title="' + esc(r.carrier || '—') + (r.note ? ' · ' + esc(r.note) : '') + '">' + esc(r.carrier || '—') + '</td>';
     h += '<td class="n">' + (r.p20 !== '' ? '$' + fmt(r.p20) : '—') + '</td>';
@@ -2141,11 +2143,11 @@ const Rates = (() => {
   }
   function paintRateSel(rows) {
     $('#libTable').querySelectorAll('[data-rpick]').forEach(cb => {
-      const on = rateSel.has(cb.dataset.rpick);
+      const on = state.selected.has(cb.dataset.rpick);
       cb.checked = on;
       const tr = cb.closest('tr'); if (tr) tr.classList.toggle('on', on);
     });
-    const pick = rows.filter(r => rateSel.has(r.id)).length;
+    const pick = rows.filter(r => state.selected.has(r.id)).length;
     const hall = $('#rateAll');
     if (hall) {
       hall.disabled = !rows.length;
@@ -2153,38 +2155,37 @@ const Rates = (() => {
       hall.indeterminate = pick > 0 && pick < rows.length;
     }
     const bar = $('#rateSel');
-    if (bar) { bar.hidden = !rateSel.size; const n = $('#rateSelN'); if (n) n.textContent = rateSel.size; }
+    if (bar) { bar.hidden = !state.selected.size; const n = $('#rateSelN'); if (n) n.textContent = state.selected.size; }
   }
-  let rateLast = null;
   $('#libTable').addEventListener('change', e => {
     if (e.target.id === 'rateAll') {
       const rows = filtered();
-      if (e.target.checked) rows.forEach(r => rateSel.add(r.id)); else rows.forEach(r => rateSel.delete(r.id));
+      if (e.target.checked) rows.forEach(r => state.selected.add(r.id)); else rows.forEach(r => state.selected.delete(r.id));
       paintRateSel(filtered()); return;
     }
     const p = e.target.closest('[data-rpick]');
     if (!p) return;
-    if (e.target.checked) rateSel.add(p.dataset.rpick); else rateSel.delete(p.dataset.rpick);
-    rateLast = p.dataset.rpick;
+    if (e.target.checked) state.selected.add(p.dataset.rpick); else state.selected.delete(p.dataset.rpick);
+    state.lastSelected = p.dataset.rpick;
     paintRateSel(filtered());
   });
-  $('#fdateBtn').onclick = e => { e.stopPropagation(); setDateOpen(!dateOpen); };
-  document.addEventListener('click', e => { if (dateOpen && !e.target.closest('#fdateWrap')) setDateOpen(false); });
+  $('#fdateBtn').onclick = e => { e.stopPropagation(); setDateOpen(!state.dateMenuOpen); };
+  document.addEventListener('click', e => { if (state.dateMenuOpen && !e.target.closest('#fdateWrap')) setDateOpen(false); });
   $('#fdateMenu').addEventListener('click', e => {
     const all = e.target.closest('#fdateAll');
     if (!all) return;
     const boxes = $('#fdateMenu').querySelectorAll('[data-dpick]');
-    const every = boxes.length > 0 && Array.from(boxes).every(cb => rateDates.has(cb.dataset.dpick));
-    boxes.forEach(cb => { if (every) rateDates.delete(cb.dataset.dpick); else rateDates.add(cb.dataset.dpick); });
-    rateSel.clear(); rateLast = null;
+    const every = boxes.length > 0 && Array.from(boxes).every(cb => state.dates.has(cb.dataset.dpick));
+    boxes.forEach(cb => { if (every) state.dates.delete(cb.dataset.dpick); else state.dates.add(cb.dataset.dpick); });
+    state.selected.clear(); state.lastSelected = null;
     syncDateMenu();
     draw();
   });
   $('#fdateMenu').addEventListener('change', e => {
     const cb = e.target.closest('[data-dpick]');
     if (!cb) return;
-    if (cb.checked) rateDates.add(cb.dataset.dpick); else rateDates.delete(cb.dataset.dpick);
-    rateSel.clear(); rateLast = null;
+    if (cb.checked) state.dates.add(cb.dataset.dpick); else state.dates.delete(cb.dataset.dpick);
+    state.selected.clear(); state.lastSelected = null;
     syncDateMenu();
     draw();
   });
@@ -2196,13 +2197,13 @@ const Rates = (() => {
       'Delete', () => {
         const set = new Set(ids);
         S.rates = S.rates.filter(r => !set.has(r.id));
-        rateSel.clear(); save(); draw(); toast('Deleted ' + n);
+        state.selected.clear(); save(); draw(); toast('Deleted ' + n);
       });
     const k = $('#modal [data-k]'); if (k) k.classList.add('danger');
   }
-  $('#rateSelDel').onclick = () => askDeleteRates([...rateSel]);
+  $('#rateSelDel').onclick = () => askDeleteRates([...state.selected]);
   $('#rateSelLane').onclick = () => {
-    const rows = [...rateSel].map(id => S.rates.find(r => r.id === id)).filter(Boolean);
+    const rows = [...state.selected].map(id => S.rates.find(r => r.id === id)).filter(Boolean);
     if (!rows.length) return;
     const same = k => rows.every(r => r[k] === rows[0][k]) ? rows[0][k] : '';
     const body = '<p class="mtxt">Applies to <b>' + rows.length + '</b> selected rate' + (rows.length > 1 ? 's' : '') + '. Leave a field blank to keep what is there.</p>' +
@@ -2222,13 +2223,13 @@ const Rates = (() => {
       const before = S.rates.length;
       dedupeRates();
       const dup = before - S.rates.length;
-      rateSel.clear(); save(); draw();
+      state.selected.clear(); save(); draw();
       toast('Lane updated on ' + rows.length + (dup > 0 ? ', ' + dup + ' merged' : ''));
     });
   };
-  $('#rateSelClear').onclick = () => { rateSel.clear(); draw(); };
+  $('#rateSelClear').onclick = () => { state.selected.clear(); draw(); };
   $('#rateExpired').onclick = () => {
-    filtered().forEach(r => { if (staleOf(r)) rateSel.add(r.id); });
+    filtered().forEach(r => { if (staleOf(r)) state.selected.add(r.id); });
     draw();
   };
   $('#libTable').addEventListener('click', e => {
@@ -2256,25 +2257,25 @@ const Rates = (() => {
     const tr = e.target.closest('tr[data-rrow]'); if (!tr) return;
     if (!e.shiftKey && String(window.getSelection())) return;
     const id = tr.dataset.rrow;
-    if (e.shiftKey && rateLast && rateLast !== id) {
+    if (e.shiftKey && state.lastSelected && state.lastSelected !== id) {
       const ids = Array.from($('#libTable').querySelectorAll('tr[data-rrow]')).map(x => x.dataset.rrow);
-      const a = ids.indexOf(rateLast), b = ids.indexOf(id);
+      const a = ids.indexOf(state.lastSelected), b = ids.indexOf(id);
       if (a >= 0 && b >= 0) {
-        const add = !rateSel.has(id);
-        ids.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(x => { if (add) rateSel.add(x); else rateSel.delete(x); });
-        rateLast = id;
+        const add = !state.selected.has(id);
+        ids.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(x => { if (add) state.selected.add(x); else state.selected.delete(x); });
+        state.lastSelected = id;
         try { window.getSelection().removeAllRanges(); } catch (err) {}
         paintRateSel(filtered());
         return;
       }
     }
-    if (rateSel.has(id)) rateSel.delete(id); else rateSel.add(id);
-    rateLast = id;
+    if (state.selected.has(id)) state.selected.delete(id); else state.selected.add(id);
+    state.lastSelected = id;
     paintRateSel(filtered());
   });
   ['#fq', '#fpol', '#fpod', '#fcar', '#fgrp'].forEach(s => {
     const el = $(s);
-    const clear = () => { rateSel.clear(); rateLast = null; };
+    const clear = () => { state.selected.clear(); state.lastSelected = null; };
     const typing = el.tagName === 'INPUT' && el.type !== 'checkbox';
     const later = debounce(draw, 180);
     el.addEventListener('input', () => { clear(); if (typing) later(); else draw(); });
@@ -2282,12 +2283,12 @@ const Rates = (() => {
   });
   $('#fReset').onclick = () => {
     ['#fq', '#fpol', '#fpod', '#fcar'].forEach(s => { $(s).value = ''; });
-    rateDates.clear(); setDateOpen(false);
-    $('#fgrp').checked = true; sort = { k: '', d: 1 }; rateSel.clear(); rateLast = null; draw();
+    state.dates.clear(); setDateOpen(false);
+    $('#fgrp').checked = true; state.sort = { k: '', d: 1 }; state.selected.clear(); state.lastSelected = null; draw();
   };
-  RateTable.bindSort($('#libTable'), sort, draw);
+  RateTable.bindSort($('#libTable'), state.sort, draw);
 
-  return { draw, dateMenuOpen: () => dateOpen, closeDateMenu: () => setDateOpen(false) };
+  return { draw, dateMenuOpen: () => state.dateMenuOpen, closeDateMenu: () => setDateOpen(false) };
 })();
 </script>
 <script>
@@ -3129,7 +3130,7 @@ const Quote = (() => {
       id: uid(), cust: cust, ts: Date.now(), text: text,
       items: items.map(it => ({ rateId: it.r.id, carrier: it.r.carrier, pol: it.r.pol, pod: it.r.pod, p20: it.s20, p40: it.s40, air: it.air }))
     });
-    save(); toast('Quote saved'); drawRec(); drawHint();
+    save(); toast('Quote saved'); History.draw(); drawHint();
     state.justSaved = true;
     const b = $('#btnSaveQuote');
     b.disabled = true; b.textContent = 'Saved';
@@ -3145,7 +3146,7 @@ const Quote = (() => {
 </script>
 <script>
 /* ---------- 记录 ---------- */
-(function history() {
+const History = (() => {
   const CUSTOMER_STEP = 8, QUOTE_STEP = 30;
   const state = { customerQuery: '', customerLimit: CUSTOMER_STEP, quoteQuery: '', quoteLimit: QUOTE_STEP, selected: new Set() };
   const drawRecLater = debounce(drawRec, 180);
@@ -3353,7 +3354,7 @@ const Quote = (() => {
     paintSelection(quoteList().list);
   });
 
-  window.drawRec = drawRec;
+  return { draw: drawRec };
 })();
 
 /* ---------- 键盘 ---------- */
@@ -3734,7 +3735,7 @@ $('#fileIn').onchange = e => {
       }
       if (!Array.isArray(o.rates) && !Array.isArray(o.tpls)) throw new Error('bad shape');
       const n = mergeIn(o);
-      save(); Rates.draw(); drawRec();
+      save(); Rates.draw(); History.draw();
       if ((location.hash || '').slice(1) === 'quote') Quote.draw();
       const bits = [];
       if (n.add) bits.push('+' + n.add);
