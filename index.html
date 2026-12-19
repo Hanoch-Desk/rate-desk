@@ -3118,208 +3118,216 @@ $('#btnSaveQuote').onclick = () => {
 </script>
 <script>
 /* ---------- 记录 ---------- */
-const rng = a => {
-  const v = a.map(num).filter(x => x > 0);
-  if (!v.length) return '—';
-  const mn = Math.min.apply(null, v), mx = Math.max.apply(null, v);
-  return mn === mx ? '$' + fmt(mn) : '$' + fmt(mn) + '–' + fmt(mx);
-};
-function tstamp(ts) {
-  const d = new Date(ts);
-  return p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
-}
-let RECN = 30; const RECSTEP = 30; let RECQ = ''; const RECSEL = new Set();
-let CUSTN = 8; const CUSTSTEP = 8; let CUSTQ = '';
-function editCustomer(id) {
-  const c = S.customers.find(x => x.id === id);
-  if (!c) return;
-  const body = '<div class="mgrid">' +
-    '<label class="fld"><span>Customer</span><input id="m_cust" value="' + esc(c.name) + '"></label>' +
-    '<label class="fld"><span>Markup</span><select id="m_mkType">' +
-      '<option value="fixed"' + (c.mkType === 'pct' ? '' : ' selected') + '>Per box</option>' +
-      '<option value="pct"' + (c.mkType === 'pct' ? ' selected' : '') + '>Percent</option></select></label>' +
-    '<label class="fld"><span>Value</span><input id="m_mkVal" class="mono" inputmode="decimal" value="' + esc(c.mkVal) + '"></label>' +
-    '</div>';
-  modal('Edit customer markup', body, 'Save', m => {
-    const name = (m.querySelector('#m_cust').value || '').trim();
-    if (!name) { toast('Customer name first'); return false; }
-    if (S.customers.some(x => x.id !== c.id && x.name.toLowerCase() === name.toLowerCase())) {
-      toast('That customer already exists'); return false;
-    }
-    const old = c.name;
-    Object.assign(c, { name: name, mkType: m.querySelector('#m_mkType').value, mkVal: num(m.querySelector('#m_mkVal').value) });
-    if (old !== name) S.quotes.forEach(q => { if (q.cust === old) q.cust = name; });
-    save();
-    if ($('#qCust').value.trim() === old) {
-      $('#qCust').value = name;
-      $('#qMkType').value = c.mkType; $('#qMkVal').value = c.mkVal;
-      drawPick(); drawOut();
-    }
-    drawRec(); toast('Markup updated');
-  });
-}
-function drawRec() {
-  const allC = S.customers;
-  const cq = CUSTQ.trim().toLowerCase();
-  const cs = cq ? allC.filter(c => c.name.toLowerCase().indexOf(cq) >= 0) : allC;
-  const cshow = cs.slice(0, CUSTN);
-  const used = new Map();
-  S.quotes.forEach(q => used.set(q.cust, (used.get(q.cust) || 0) + 1));
-  let h = '<colgroup><col style="width:44%"><col style="width:26%"><col style="width:14%"><col style="width:16%"></colgroup>' +
-    '<thead><tr><th>Customer</th><th>Markup</th><th class="n">Used</th><th></th></tr></thead><tbody>';
-  if (!cs.length) h += '<tr><td colspan="4"><div class="empty">' + (allC.length ? 'No match' : 'No customers yet') + '</div></td></tr>';
-  cshow.forEach(c => {
-    const n = used.get(c.name) || 0;
-    h += '<tr><td class="car" title="' + esc(c.name) + '">' + esc(c.name) + '</td>' +
-      '<td class="mono">' + (c.mkType === 'pct' ? '+' + c.mkVal + '%' : '+$' + fmt(c.mkVal) + '/box') + '</td>' +
-      '<td class="n">' + n + '</td>' +
-      '<td><span class="rowacts"><button class="btn link" data-rmc-edit="' + c.id + '" aria-label="Edit markup for ' + esc(c.name) + '">Edit</button>' +
-      '<button class="btn link" data-rmc="' + c.id + '" aria-label="Delete markup for ' + esc(c.name) + '">Delete</button></span></td></tr>';
-  });
-  if (cs.length > cshow.length) {
-    h += '<tr><td colspan="4" class="morecell"><button class="btn sm" id="custMore">Show ' +
-      Math.min(CUSTSTEP, cs.length - cshow.length) + ' more</button></td></tr>';
-  }
-  $('#custTable').innerHTML = h + '</tbody>';
+(function history() {
+  const CUSTOMER_STEP = 8, QUOTE_STEP = 30;
+  const state = { customerQuery: '', customerLimit: CUSTOMER_STEP, quoteQuery: '', quoteLimit: QUOTE_STEP, selected: new Set() };
+  const drawRecLater = debounce(drawRec, 180);
 
-  [...RECSEL].forEach(id => { if (!S.quotes.some(q => q.id === id)) RECSEL.delete(id); });
-  const view = recList();
-  const all = view.all, list = view.list;
-  const show = list.slice(0, RECN);
-  let k = '<colgroup><col style="width:4%"><col style="width:14%"><col style="width:16%"><col style="width:19%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:19%"></colgroup>' +
-    '<thead><tr><th class="cb"><label><input type="checkbox" id="recAll" title="Select all" aria-label="Select all quotes"></label></th><th>Date</th><th>Customer</th><th>Lane</th><th>Carrier</th><th class="n">20GP</th><th class="n">40HQ</th><th></th></tr></thead><tbody>';
-  if (!list.length) k += '<tr><td colspan="8"><div class="empty">' + (all.length ? 'No match' : 'No quotes yet') + '</div></td></tr>';
-  show.forEach(q => {
-    const lanes = uniq(q.items.map(i => i.pol + ' → ' + i.pod)).join(' / ');
-    const cars = q.items.map(i => i.carrier).join(' / ');
-    k += '<tr' + (RECSEL.has(q.id) ? ' class="on"' : '') + ' data-qrow="' + q.id + '"><td class="cb"><label><input type="checkbox" data-pick="' + q.id + '"' + (RECSEL.has(q.id) ? ' checked' : '') + ' aria-label="Select quote ' + esc(q.cust || '') + ' ' + esc(tstamp(q.ts)) + '"></label></td>' +
-      '<td class="mono">' + tstamp(q.ts) + '</td>' +
-      '<td class="car" title="' + esc(q.cust || '') + '">' + esc(q.cust || '—') + '</td>' +
-      '<td title="' + esc(lanes) + '">' + esc(lanes) + '</td>' +
-      '<td class="sub" title="' + esc(cars) + '">' + esc(cars) + '</td>' +
-      '<td class="n">' + rng(q.items.map(i => i.p20)) + '</td>' +
-      '<td class="n">' + rng(q.items.map(i => i.p40)) + '</td>' +
-      '<td><span class="rowacts"><button class="btn link" data-view="' + q.id + '">View</button>' +
-      '<button class="btn link" data-re="' + q.id + '">Re-quote</button>' +
-      '<button class="btn link" data-dq="' + q.id + '">Delete</button></span></td></tr>';
-  });
-  if (list.length > show.length) {
-    k += '<tr><td colspan="8" class="morecell"><button class="btn sm" id="recMore">Show ' +
-      Math.min(RECSTEP, list.length - show.length) + ' more</button></td></tr>';
+  const priceRange = a => {
+    const v = a.map(num).filter(x => x > 0);
+    if (!v.length) return '—';
+    const mn = Math.min.apply(null, v), mx = Math.max.apply(null, v);
+    return mn === mx ? '$' + fmt(mn) : '$' + fmt(mn) + '–' + fmt(mx);
+  };
+  function quoteTime(ts) {
+    const d = new Date(ts);
+    return p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
   }
-  $('#recTable').innerHTML = k + '</tbody>';
-  const cnt = $('#recCount');
-  if (cnt) cnt.textContent = view.term ? list.length + ' of ' + all.length : String(all.length);
-  const ca = $('#recClearAll'); if (ca) ca.hidden = !all.length;
-  paintRecSel(list);
-}
-function recHay(q) {
-  return [q.cust || '', q.text || '', tstamp(q.ts)]
-    .concat((q.items || []).map(i => (i.carrier || '') + ' ' + (i.pol || '') + ' ' + (i.pod || '')))
-    .join(' ').toLowerCase();
-}
-function recList() {
-  const all = S.quotes.slice().sort((a, b) => b.ts - a.ts);
-  const term = RECQ.trim().toLowerCase();
-  return { all: all, list: term ? all.filter(q => recHay(q).indexOf(term) >= 0) : all, term: term };
-}
-$('#custTable').addEventListener('click', e => {
-  if (e.target.closest('#custMore')) { CUSTN += CUSTSTEP; drawRec(); return; }
-  const edit = e.target.closest('[data-rmc-edit]');
-  if (edit) { editCustomer(edit.dataset.rmcEdit); return; }
-  const b = e.target.closest('[data-rmc]');
-  if (!b) return;
-  S.customers = S.customers.filter(c => c.id !== b.dataset.rmc);
-  save(); drawRec(); toast('Deleted');
-});
-$('#custQ').addEventListener('input', e => {
-  CUSTQ = e.target.value;
-  CUSTN = CUSTSTEP;
-  drawRecLater();
-});
-const drawRecLater = debounce(drawRec, 180);
-$('#recSearch').addEventListener('input', e => {
-  RECQ = e.target.value;
-  RECN = RECSTEP;
-  RECSEL.clear();
-  drawRecLater();
-});
-function askDeleteQuotes(ids, all) {
-  if (!ids.length) return;
-  const n = ids.length;
-  const title = all ? 'Clear all quotes' : (n === 1 ? 'Delete 1 quote' : 'Delete ' + n + ' quotes');
-  modal(title, '<p class="mtxt">' + (n === 1 ? 'This quote' : 'These ' + n + ' quotes') + ' will be removed. This cannot be undone.</p>',
-    all ? 'Clear all' : 'Delete', () => {
-      const set = new Set(ids);
-      S.quotes = S.quotes.filter(q => !set.has(q.id));
-      RECSEL.clear(); save(); drawRec(); toast('Deleted ' + n);
+  function quoteHaystack(q) {
+    return [q.cust || '', q.text || '', quoteTime(q.ts)]
+      .concat((q.items || []).map(i => (i.carrier || '') + ' ' + (i.pol || '') + ' ' + (i.pod || '')))
+      .join(' ').toLowerCase();
+  }
+  function quoteList() {
+    const all = S.quotes.slice().sort((a, b) => b.ts - a.ts);
+    const term = state.quoteQuery.trim().toLowerCase();
+    return { all: all, list: term ? all.filter(q => quoteHaystack(q).indexOf(term) >= 0) : all, term: term };
+  }
+  function editCustomer(id) {
+    const c = S.customers.find(x => x.id === id);
+    if (!c) return;
+    const body = '<div class="mgrid">' +
+      '<label class="fld"><span>Customer</span><input id="m_cust" value="' + esc(c.name) + '"></label>' +
+      '<label class="fld"><span>Markup</span><select id="m_mkType">' +
+        '<option value="fixed"' + (c.mkType === 'pct' ? '' : ' selected') + '>Per box</option>' +
+        '<option value="pct"' + (c.mkType === 'pct' ? ' selected' : '') + '>Percent</option></select></label>' +
+      '<label class="fld"><span>Value</span><input id="m_mkVal" class="mono" inputmode="decimal" value="' + esc(c.mkVal) + '"></label>' +
+      '</div>';
+    modal('Edit customer markup', body, 'Save', m => {
+      const name = (m.querySelector('#m_cust').value || '').trim();
+      if (!name) { toast('Customer name first'); return false; }
+      if (S.customers.some(x => x.id !== c.id && x.name.toLowerCase() === name.toLowerCase())) {
+        toast('That customer already exists'); return false;
+      }
+      const old = c.name;
+      Object.assign(c, { name: name, mkType: m.querySelector('#m_mkType').value, mkVal: num(m.querySelector('#m_mkVal').value) });
+      if (old !== name) S.quotes.forEach(q => { if (q.cust === old) q.cust = name; });
+      save();
+      if ($('#qCust').value.trim() === old) {
+        $('#qCust').value = name;
+        $('#qMkType').value = c.mkType; $('#qMkVal').value = c.mkVal;
+        drawPick(); drawOut();
+      }
+      drawRec(); toast('Markup updated');
     });
-  const k = $('#modal [data-k]'); if (k) k.classList.add('danger');
-}
-function paintRecSel(list) {
-  $('#recTable').querySelectorAll('[data-pick]').forEach(cb => {
-    const on = RECSEL.has(cb.dataset.pick);
-    cb.checked = on;
-    const tr = cb.closest('tr'); if (tr) tr.classList.toggle('on', on);
-  });
-  const pick = list.filter(q => RECSEL.has(q.id)).length;
-  const hall = $('#recAll');
-  if (hall) {
-    hall.disabled = !list.length;
-    hall.checked = pick > 0 && pick === list.length;
-    hall.indeterminate = pick > 0 && pick < list.length;
   }
-  const bar = $('#recSel');
-  if (bar) { bar.hidden = !RECSEL.size; const n = $('#recSelN'); if (n) n.textContent = RECSEL.size; }
-}
-$('#recTable').addEventListener('change', e => {
-  if (e.target.id === 'recAll') {
-    const list = recList().list;
-    if (e.target.checked) list.forEach(q => RECSEL.add(q.id)); else list.forEach(q => RECSEL.delete(q.id));
-    paintRecSel(list); return;
-  }
-  const p = e.target.closest('[data-pick]');
-  if (!p) return;
-  if (e.target.checked) RECSEL.add(p.dataset.pick); else RECSEL.delete(p.dataset.pick);
-  paintRecSel(recList().list);
-});
-$('#recSelDel').onclick = () => askDeleteQuotes([...RECSEL]);
-$('#recSelClear').onclick = () => { RECSEL.clear(); drawRec(); };
-$('#recClearAll').onclick = () => askDeleteQuotes(S.quotes.map(q => q.id), true);
-$('#recTable').addEventListener('click', e => {
-  if (e.target.closest('#recMore')) { RECN += RECSTEP; drawRec(); return; }
-  const v = e.target.closest('[data-view]'), re = e.target.closest('[data-re]'), dq = e.target.closest('[data-dq]');
-  if (v) {
-    const q = S.quotes.find(x => x.id === v.dataset.view);
-    if (!q) return;
-    modal('Quote — ' + (q.cust || ''), '<pre class="out plain">' + esc(q.text) + '</pre>', 'Close', () => {});
-    return;
-  }
-  if (re) {
-    const q = S.quotes.find(x => x.id === re.dataset.re);
-    if (!q) return;
-    const ids = q.items.map(i => i.rateId).filter(id => S.rates.some(r => r.id === id));
-    if (!ids.length) { toast('Rates deleted — cannot re-quote'); return; }
-    QSEL = ids; $('#qCust').value = q.cust || '';
-    go('quote'); drawQuote(); drawOut();
-    toast(ids.length < q.items.length ? 'Some rates gone — loaded ' + ids.length : 'Loaded as before');
-    return;
-  }
-  if (dq) {
-    const q = S.quotes.find(x => x.id === dq.dataset.dq);
-    if (!q) return;
-    modal('Delete quote', '<p class="mtxt">' + esc(q.cust || '—') + ' · ' + tstamp(q.ts) + '</p>', 'Delete', () => {
-      S.quotes = S.quotes.filter(x => x.id !== dq.dataset.dq); save(); drawRec(); toast('Deleted');
+  function drawCustomers() {
+    const all = S.customers;
+    const q = state.customerQuery.trim().toLowerCase();
+    const list = q ? all.filter(c => c.name.toLowerCase().indexOf(q) >= 0) : all;
+    const shown = list.slice(0, state.customerLimit);
+    const used = new Map();
+    S.quotes.forEach(item => used.set(item.cust, (used.get(item.cust) || 0) + 1));
+    let h = '<colgroup><col style="width:44%"><col style="width:26%"><col style="width:14%"><col style="width:16%"></colgroup>' +
+      '<thead><tr><th>Customer</th><th>Markup</th><th class="n">Used</th><th></th></tr></thead><tbody>';
+    if (!list.length) h += '<tr><td colspan="4"><div class="empty">' + (all.length ? 'No match' : 'No customers yet') + '</div></td></tr>';
+    shown.forEach(c => {
+      const n = used.get(c.name) || 0;
+      h += '<tr><td class="car" title="' + esc(c.name) + '">' + esc(c.name) + '</td>' +
+        '<td class="mono">' + (c.mkType === 'pct' ? '+' + c.mkVal + '%' : '+$' + fmt(c.mkVal) + '/box') + '</td>' +
+        '<td class="n">' + n + '</td>' +
+        '<td><span class="rowacts"><button class="btn link" data-rmc-edit="' + c.id + '" aria-label="Edit markup for ' + esc(c.name) + '">Edit</button>' +
+        '<button class="btn link" data-rmc="' + c.id + '" aria-label="Delete markup for ' + esc(c.name) + '">Delete</button></span></td></tr>';
     });
-    return;
+    if (list.length > shown.length) {
+      h += '<tr><td colspan="4" class="morecell"><button class="btn sm" id="custMore">Show ' +
+        Math.min(CUSTOMER_STEP, list.length - shown.length) + ' more</button></td></tr>';
+    }
+    $('#custTable').innerHTML = h + '</tbody>';
   }
-  if (e.target.closest('button, a, input, label, select')) return;
-  const tr = e.target.closest('tr[data-qrow]'); if (!tr) return;
-  if (String(window.getSelection())) return;
-  const id = tr.dataset.qrow;
-  if (RECSEL.has(id)) RECSEL.delete(id); else RECSEL.add(id);
-  paintRecSel(recList().list);
-});
+  function paintSelection(list) {
+    $('#recTable').querySelectorAll('[data-pick]').forEach(cb => {
+      const on = state.selected.has(cb.dataset.pick);
+      cb.checked = on;
+      const tr = cb.closest('tr'); if (tr) tr.classList.toggle('on', on);
+    });
+    const pick = list.filter(q => state.selected.has(q.id)).length;
+    const hall = $('#recAll');
+    if (hall) {
+      hall.disabled = !list.length;
+      hall.checked = pick > 0 && pick === list.length;
+      hall.indeterminate = pick > 0 && pick < list.length;
+    }
+    const bar = $('#recSel');
+    if (bar) { bar.hidden = !state.selected.size; const n = $('#recSelN'); if (n) n.textContent = state.selected.size; }
+  }
+  function drawQuotes() {
+    [...state.selected].forEach(id => { if (!S.quotes.some(q => q.id === id)) state.selected.delete(id); });
+    const view = quoteList();
+    const all = view.all, list = view.list;
+    const shown = list.slice(0, state.quoteLimit);
+    let k = '<colgroup><col style="width:4%"><col style="width:14%"><col style="width:16%"><col style="width:19%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:19%"></colgroup>' +
+      '<thead><tr><th class="cb"><label><input type="checkbox" id="recAll" title="Select all" aria-label="Select all quotes"></label></th><th>Date</th><th>Customer</th><th>Lane</th><th>Carrier</th><th class="n">20GP</th><th class="n">40HQ</th><th></th></tr></thead><tbody>';
+    if (!list.length) k += '<tr><td colspan="8"><div class="empty">' + (all.length ? 'No match' : 'No quotes yet') + '</div></td></tr>';
+    shown.forEach(q => {
+      const lanes = uniq(q.items.map(i => i.pol + ' → ' + i.pod)).join(' / ');
+      const cars = q.items.map(i => i.carrier).join(' / ');
+      k += '<tr' + (state.selected.has(q.id) ? ' class="on"' : '') + ' data-qrow="' + q.id + '"><td class="cb"><label><input type="checkbox" data-pick="' + q.id + '"' + (state.selected.has(q.id) ? ' checked' : '') + ' aria-label="Select quote ' + esc(q.cust || '') + ' ' + esc(quoteTime(q.ts)) + '"></label></td>' +
+        '<td class="mono">' + quoteTime(q.ts) + '</td>' +
+        '<td class="car" title="' + esc(q.cust || '') + '">' + esc(q.cust || '—') + '</td>' +
+        '<td title="' + esc(lanes) + '">' + esc(lanes) + '</td>' +
+        '<td class="sub" title="' + esc(cars) + '">' + esc(cars) + '</td>' +
+        '<td class="n">' + priceRange(q.items.map(i => i.p20)) + '</td>' +
+        '<td class="n">' + priceRange(q.items.map(i => i.p40)) + '</td>' +
+        '<td><span class="rowacts"><button class="btn link" data-view="' + q.id + '">View</button>' +
+        '<button class="btn link" data-re="' + q.id + '">Re-quote</button>' +
+        '<button class="btn link" data-dq="' + q.id + '">Delete</button></span></td></tr>';
+    });
+    if (list.length > shown.length) {
+      k += '<tr><td colspan="8" class="morecell"><button class="btn sm" id="recMore">Show ' +
+        Math.min(QUOTE_STEP, list.length - shown.length) + ' more</button></td></tr>';
+    }
+    $('#recTable').innerHTML = k + '</tbody>';
+    const cnt = $('#recCount');
+    if (cnt) cnt.textContent = view.term ? list.length + ' of ' + all.length : String(all.length);
+    const ca = $('#recClearAll'); if (ca) ca.hidden = !all.length;
+    paintSelection(list);
+  }
+  function drawRec() { drawCustomers(); drawQuotes(); }
+  function askDeleteQuotes(ids, all) {
+    if (!ids.length) return;
+    const n = ids.length;
+    const title = all ? 'Clear all quotes' : (n === 1 ? 'Delete 1 quote' : 'Delete ' + n + ' quotes');
+    modal(title, '<p class="mtxt">' + (n === 1 ? 'This quote' : 'These ' + n + ' quotes') + ' will be removed. This cannot be undone.</p>',
+      all ? 'Clear all' : 'Delete', () => {
+        const set = new Set(ids);
+        S.quotes = S.quotes.filter(q => !set.has(q.id));
+        state.selected.clear(); save(); drawRec(); toast('Deleted ' + n);
+      });
+    const k = $('#modal [data-k]'); if (k) k.classList.add('danger');
+  }
+
+  $('#custTable').addEventListener('click', e => {
+    if (e.target.closest('#custMore')) { state.customerLimit += CUSTOMER_STEP; drawRec(); return; }
+    const edit = e.target.closest('[data-rmc-edit]');
+    if (edit) { editCustomer(edit.dataset.rmcEdit); return; }
+    const b = e.target.closest('[data-rmc]');
+    if (!b) return;
+    S.customers = S.customers.filter(c => c.id !== b.dataset.rmc);
+    save(); drawRec(); toast('Deleted');
+  });
+  $('#custQ').addEventListener('input', e => {
+    state.customerQuery = e.target.value;
+    state.customerLimit = CUSTOMER_STEP;
+    drawRecLater();
+  });
+  $('#recSearch').addEventListener('input', e => {
+    state.quoteQuery = e.target.value;
+    state.quoteLimit = QUOTE_STEP;
+    state.selected.clear();
+    drawRecLater();
+  });
+  $('#recSelDel').onclick = () => askDeleteQuotes([...state.selected]);
+  $('#recSelClear').onclick = () => { state.selected.clear(); drawRec(); };
+  $('#recClearAll').onclick = () => askDeleteQuotes(S.quotes.map(q => q.id), true);
+  $('#recTable').addEventListener('change', e => {
+    if (e.target.id === 'recAll') {
+      const list = quoteList().list;
+      if (e.target.checked) list.forEach(q => state.selected.add(q.id)); else list.forEach(q => state.selected.delete(q.id));
+      paintSelection(list); return;
+    }
+    const p = e.target.closest('[data-pick]');
+    if (!p) return;
+    if (e.target.checked) state.selected.add(p.dataset.pick); else state.selected.delete(p.dataset.pick);
+    paintSelection(quoteList().list);
+  });
+  $('#recTable').addEventListener('click', e => {
+    if (e.target.closest('#recMore')) { state.quoteLimit += QUOTE_STEP; drawRec(); return; }
+    const v = e.target.closest('[data-view]'), re = e.target.closest('[data-re]'), dq = e.target.closest('[data-dq]');
+    if (v) {
+      const q = S.quotes.find(x => x.id === v.dataset.view);
+      if (!q) return;
+      modal('Quote — ' + (q.cust || ''), '<pre class="out plain">' + esc(q.text) + '</pre>', 'Close', () => {});
+      return;
+    }
+    if (re) {
+      const q = S.quotes.find(x => x.id === re.dataset.re);
+      if (!q) return;
+      const ids = q.items.map(i => i.rateId).filter(id => S.rates.some(r => r.id === id));
+      if (!ids.length) { toast('Rates deleted — cannot re-quote'); return; }
+      QSEL = ids; $('#qCust').value = q.cust || '';
+      go('quote'); drawQuote(); drawOut();
+      toast(ids.length < q.items.length ? 'Some rates gone — loaded ' + ids.length : 'Loaded as before');
+      return;
+    }
+    if (dq) {
+      const q = S.quotes.find(x => x.id === dq.dataset.dq);
+      if (!q) return;
+      modal('Delete quote', '<p class="mtxt">' + esc(q.cust || '—') + ' · ' + quoteTime(q.ts) + '</p>', 'Delete', () => {
+        S.quotes = S.quotes.filter(x => x.id !== dq.dataset.dq); save(); drawRec(); toast('Deleted');
+      });
+      return;
+    }
+    if (e.target.closest('button, a, input, label, select')) return;
+    const tr = e.target.closest('tr[data-qrow]'); if (!tr) return;
+    if (String(window.getSelection())) return;
+    const id = tr.dataset.qrow;
+    if (state.selected.has(id)) state.selected.delete(id); else state.selected.add(id);
+    paintSelection(quoteList().list);
+  });
+
+  window.drawRec = drawRec;
+})();
 
 /* ---------- 键盘 ---------- */
 document.addEventListener('keydown', e => {
