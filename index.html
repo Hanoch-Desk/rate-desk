@@ -1525,6 +1525,56 @@ const { modal, hideModal } = (() => {
   return { modal, hideModal };
 })();
 
+/* ---------- 费率表单 ---------- */
+const RateForm = (() => {
+  function chargeText(c) {
+    if (!c) return '';
+    const NICE = { 'DROP-OFF': 'Drop-off', 'DROP OFF': 'Drop-off', 'DROPOFF': 'Drop-off' };
+    const code = NICE[c.code] || c.code || 'Surcharge';
+    const ccy = String(c.ccy || 'USD').toUpperCase();
+    let amt = '';
+    if (c.a20 !== '' && c.a20 != null || c.a40 !== '' && c.a40 != null) amt = [c.a20, c.a40].filter(x => x !== '' && x != null).join('/');
+    else amt = c.amt;
+    if (amt === '' || amt == null) return '';
+    return code + ' ' + ccy + amt + (c.unit ? '/' + c.unit : '');
+  }
+  function rowFields(r) {
+    r = r || {};
+    return '<div class="mgrid">' +
+      '<label class="fld"><span>Carrier</span><input id="m_carrier" value="' + esc(r.carrier) + '"></label>' +
+      '<label class="fld"><span>POL</span><input id="m_pol" value="' + esc(r.pol) + '"></label>' +
+      '<label class="fld"><span>POD</span><input id="m_pod" value="' + esc(r.pod) + '"></label>' +
+      '<label class="fld"><span>20GP</span><input id="m_p20" class="mono" value="' + esc(r.p20) + '"></label>' +
+      '<label class="fld"><span>40HQ</span><input id="m_p40" class="mono" value="' + esc(r.p40) + '"></label>' +
+      '<label class="fld"><span>Air /KG</span><input id="m_air" class="mono" value="' + esc(r.air) + '"></label>' +
+      '<label class="fld"><span>Date type</span><select id="m_etdMode">' +
+        '<option value="ETD"' + (r.etdMode === 'VALID' ? '' : ' selected') + '>ETD</option>' +
+        '<option value="VALID"' + (r.etdMode === 'VALID' ? ' selected' : '') + '>Valid until</option></select></label>' +
+      '<label class="fld"><span>Date</span><input id="m_etd" class="mono" value="' + esc(r.etd) + '"></label>' +
+      '<label class="fld"><span>Transit</span><input id="m_tt" class="mono" value="' + esc(r.tt) + '"></label>' +
+      '<label class="fld"><span>Free days</span><input id="m_fd" class="mono" value="' + esc(r.fd) + '"></label>' +
+      '</div>' +
+      '<label class="fld mt"><span>Note</span><input id="m_note" value="' + esc(r.note) + '"></label>' +
+      '<label class="fld mt"><span>Surcharges · one per line, clear to remove</span><textarea id="m_ch" rows="2" spellcheck="false">' +
+        esc((r.charges || []).map(chargeText).filter(Boolean).join('\n')) + '</textarea></label>';
+  }
+  function readModal(m) {
+    const g = k => (m.querySelector('#m_' + k) || {}).value || '';
+    return { carrier: g('carrier'), pol: g('pol'), pod: g('pod'), p20: g('p20'), p40: g('p40'), air: g('air'), etdMode: g('etdMode'), etd: g('etd'), tt: g('tt'), fd: g('fd'), note: g('note'),
+      charges: g('ch').split(/\r?\n/).map(x => x.trim()).filter(Boolean).map(feeOf).filter(c => c.amt || c.a20 || c.a40) };
+  }
+  /* 覆盖时只写非空字段：空值表示这条报价没提，不该擦掉旧值 */
+  function mergeFields(next) {
+    const out = {};
+    Object.keys(next).forEach(k => {
+      const v = next[k];
+      if (v !== '' && v !== null && v !== undefined) out[k] = v;
+    });
+    return out;
+  }
+  return { chargeText, rowFields, readModal, mergeFields };
+})();
+
 /* ---------- 录入 ---------- */
 let PARSED = [];
 const P_COLS = [
@@ -1535,17 +1585,6 @@ const P_COLS = [
 ];
 const SCOPE_CANON = { origin: 'Origin', destination: 'Destination', ows: 'OWS', demurrage: 'Demurrage', detention: 'Detention', customs: 'Customs' };
 function canonScope(s) { const k = String(s || '').trim(); return SCOPE_CANON[k.toLowerCase()] || k; }
-function chargeText(c) {
-  if (!c) return '';
-  const NICE = { 'DROP-OFF': 'Drop-off', 'DROP OFF': 'Drop-off', 'DROPOFF': 'Drop-off' };
-  const code = NICE[c.code] || c.code || 'Surcharge';
-  const ccy = String(c.ccy || 'USD').toUpperCase();
-  let amt = '';
-  if (c.a20 !== '' && c.a20 != null || c.a40 !== '' && c.a40 != null) amt = [c.a20, c.a40].filter(x => x !== '' && x != null).join('/');
-  else amt = c.amt;
-  if (amt === '' || amt == null) return '';
-  return code + ' ' + ccy + amt + (c.unit ? '/' + c.unit : '');
-}
 function rowAmount(r) {
   const cur = String(r.curr || 'USD').toUpperCase();
   const sea = [r.p20, r.p40].map(x => String(x == null ? '' : x).trim()).filter(Boolean).join('/');
@@ -1835,48 +1874,14 @@ $('#paste').addEventListener('input', autoParse);
 $('#paste').addEventListener('change', () => { if ($('#paste').value.trim()) parseNow(true); });
 $('#btnDropRows').onclick = () => { PARSED = []; renderPreview(); };
 
-function rowFields(r) {
-  r = r || {};
-  return '<div class="mgrid">' +
-    '<label class="fld"><span>Carrier</span><input id="m_carrier" value="' + esc(r.carrier) + '"></label>' +
-    '<label class="fld"><span>POL</span><input id="m_pol" value="' + esc(r.pol) + '"></label>' +
-    '<label class="fld"><span>POD</span><input id="m_pod" value="' + esc(r.pod) + '"></label>' +
-    '<label class="fld"><span>20GP</span><input id="m_p20" class="mono" value="' + esc(r.p20) + '"></label>' +
-    '<label class="fld"><span>40HQ</span><input id="m_p40" class="mono" value="' + esc(r.p40) + '"></label>' +
-    '<label class="fld"><span>Air /KG</span><input id="m_air" class="mono" value="' + esc(r.air) + '"></label>' +
-    '<label class="fld"><span>Date type</span><select id="m_etdMode">' +
-      '<option value="ETD"' + (r.etdMode === 'VALID' ? '' : ' selected') + '>ETD</option>' +
-      '<option value="VALID"' + (r.etdMode === 'VALID' ? ' selected' : '') + '>Valid until</option></select></label>' +
-    '<label class="fld"><span>Date</span><input id="m_etd" class="mono" value="' + esc(r.etd) + '"></label>' +
-    '<label class="fld"><span>Transit</span><input id="m_tt" class="mono" value="' + esc(r.tt) + '"></label>' +
-    '<label class="fld"><span>Free days</span><input id="m_fd" class="mono" value="' + esc(r.fd) + '"></label>' +
-    '</div>' +
-    '<label class="fld mt"><span>Note</span><input id="m_note" value="' + esc(r.note) + '"></label>' +
-    '<label class="fld mt"><span>Surcharges · one per line, clear to remove</span><textarea id="m_ch" rows="2" spellcheck="false">' +
-      esc((r.charges || []).map(chargeText).filter(Boolean).join('\n')) + '</textarea></label>';
-}
-function readModal(m) {
-  const g = k => (m.querySelector('#m_' + k) || {}).value || '';
-  return { carrier: g('carrier'), pol: g('pol'), pod: g('pod'), p20: g('p20'), p40: g('p40'), air: g('air'), etdMode: g('etdMode'), etd: g('etd'), tt: g('tt'), fd: g('fd'), note: g('note'),
-    charges: g('ch').split(/\r?\n/).map(x => x.trim()).filter(Boolean).map(feeOf).filter(c => c.amt || c.a20 || c.a40) };
-}
 $('#btnManual').onclick = () => {
-  modal('Add a rate', rowFields({ pol: $('#bPol').value, pod: $('#bPod').value, etdMode: 'ETD' }), 'Save', m => {
-    const v = readModal(m);
+  modal('Add a rate', RateForm.rowFields({ pol: $('#bPol').value, pod: $('#bPod').value, etdMode: 'ETD' }), 'Save', m => {
+    const v = RateForm.readModal(m);
     if (!v.pol || !v.pod) { toast('POL and POD are required'); return false; }
     v.id = uid(); v.curr = 'USD'; v.source = $('#bSrc').value.trim(); v.ts = Date.now();
     S.rates.unshift(v); save(); toast('Saved to rates'); go('lib');
   });
 };
-/* 覆盖时只写非空字段：空值表示这条报价没提，不该擦掉旧值 */
-function mergeFields(ex, next) {
-  const out = {};
-  Object.keys(next).forEach(k => {
-    const v = next[k];
-    if (v !== '' && v !== null && v !== undefined) out[k] = v;
-  });
-  return out;
-}
 $('#btnSaveRows').onclick = () => {
   if ($('#paste').value.trim() && $('#paste').value !== LAST_TXT) parseNow('quiet');
   const ok = PARSED.filter(r => r.pod && (r.p20 !== '' || r.p40 !== '' || r.air !== ''));
@@ -1889,7 +1894,7 @@ $('#btnSaveRows').onclick = () => {
     if (ex) {
       if (r.p40 !== '' && String(ex.p40) !== String(r.p40)) { ex.prev40 = ex.p40; ex.prev20 = ex.p20; }
       if (r.p20 !== '' && String(ex.p20) !== String(r.p20)) ex.prev20 = ex.p20;
-      Object.assign(ex, mergeFields(ex, {
+      Object.assign(ex, RateForm.mergeFields({
         p20: r.p20, p40: r.p40, air: r.air,
         etdMode: r.etd === '' ? '' : r.etdMode, etd: r.etd, cls: r.cls,
         validFrom: r.validFrom, validTo: r.validTo,
@@ -2248,8 +2253,8 @@ $('#libTable').addEventListener('click', e => {
   if (ed) {
     const r = S.rates.find(x => x.id === ed.dataset.edit);
     if (!r) return;
-    modal('Edit rate', rowFields(r), 'Save', m => {
-      Object.assign(r, readModal(m), { ts: Date.now() });
+    modal('Edit rate', RateForm.rowFields(r), 'Save', m => {
+      Object.assign(r, RateForm.readModal(m), { ts: Date.now() });
       save(); drawLib(); toast('Updated');
     });
   }
@@ -2315,7 +2320,7 @@ function blockOf(it) {
   const ttv = dv(it.r.tt), fdv = dv(it.r.fd);
   if (ttv) L.push('TT ' + ttv + ' days');
   if (fdv) L.push(fdv + ' free days');
-  (it.r.charges || []).forEach(c => { const t = chargeText(c); if (t) L.push(t); });
+  (it.r.charges || []).forEach(c => { const t = RateForm.chargeText(c); if (t) L.push(t); });
   if ($('#qNote').checked && it.r.note) L.push(it.r.note);
   return L.join('\n');
 }
@@ -2381,7 +2386,7 @@ function tplBody(items, mode) {
         if (price) lines.push('   ' + price);
         const tl = tplTime(it);
         if (tl) lines.push('   ' + tl);
-        (it.r.charges || []).forEach(c => { const t = chargeText(c); if (t) lines.push('   ' + t); });
+        (it.r.charges || []).forEach(c => { const t = RateForm.chargeText(c); if (t) lines.push('   ' + t); });
         if ($('#qNote').checked && it.r.note) lines.push('   ' + it.r.note);
       });
       return lines.join('\n');
@@ -3368,7 +3373,7 @@ function toCSV() {
   const rows = S.rates.slice().sort((a, b) => (a.pol + a.pod).localeCompare(b.pol + b.pod) || (num(a.p40 || a.p20) || 1e9) - (num(b.p40 || b.p20) || 1e9));
   const out = [head.join(',')];
   rows.forEach(r => out.push([r.carrier, r.pol, r.pod, r.curr || 'USD', r.p20, r.p40, r.air,
-    r.etdMode || 'ETD', r.etd, r.cls, r.tt, r.fd, r.note, (r.charges || []).map(chargeText).filter(Boolean).join(' | '), r.source, isoLocal(r.ts)].map(csvCell).join(',')));
+    r.etdMode || 'ETD', r.etd, r.cls, r.tt, r.fd, r.note, (r.charges || []).map(RateForm.chargeText).filter(Boolean).join(' | '), r.source, isoLocal(r.ts)].map(csvCell).join(',')));
   return out.join('\r\n');
 }
 $('#btnExport').onclick = e => { e.stopPropagation(); $('#expMenu').classList.toggle('hidden'); };
@@ -3633,7 +3638,7 @@ function mergeIn(o) {
       if (!num(nr.ts)) nr.ts = Date.now();
       ids.add(nr.id); S.rates.push(nr); idx.set(k, nr); add++;
     } else if (num(nr.ts) > num(ex.ts)) {
-      Object.assign(ex, mergeFields(ex, nr), { id: ex.id }); upd++;
+      Object.assign(ex, RateForm.mergeFields(nr), { id: ex.id }); upd++;
     } else skip++;
   });
   let cAdd = 0;
