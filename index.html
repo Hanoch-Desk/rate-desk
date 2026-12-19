@@ -632,6 +632,7 @@ function toast(msg) {
 const KEY = 'quote_desk_v2';
 const QUOTA = 5242880;
 const arr = v => Array.isArray(v) ? v : [];
+const uniq = a => Array.from(new Set(a.filter(Boolean)));
 const storageUnits = s => {
   let n = s.length;
   for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) > 0xFF) n++;
@@ -1922,78 +1923,79 @@ $('#btnSaveRows').onclick = () => {
 </script>
 <script>
 /* ---------- 价格表 ---------- */
-function fillSel(sel, vals, ph) {
-  const cur = sel.value;
-  sel.innerHTML = '<option value="">' + ph + '</option>' + vals.map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('');
-  if (vals.indexOf(cur) >= 0) sel.value = cur;
-}
-const uniq = a => Array.from(new Set(a.filter(Boolean)));
-
-/* ---------- 表头点击排序 ---------- */
+const RateTable = (() => {
+  function fillSel(sel, vals, ph) {
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">' + ph + '</option>' + vals.map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('');
+    if (vals.indexOf(cur) >= 0) sel.value = cur;
+  }
+  /* ---------- 表头点击排序 ---------- */
+  const DEFD = { date: -1, saved: -1 };
+  function etdNum(r) {
+    const m = /(\d{1,2})[.\/-](\d{1,2})/.exec(r.etd || '');
+    return m ? (+m[1]) * 100 + (+m[2]) : 0;
+  }
+  const SK = {
+    lane: r => (r.pol || '') + ' ' + (r.pod || ''),
+    carrier: r => (r.carrier || '').toLowerCase(),
+    p20: r => (r.p20 === '' || r.p20 == null) ? '' : num(r.p20),
+    p40: r => (r.p40 === '' || r.p40 == null) ? '' : num(r.p40),
+    air: r => (r.air === '' || r.air == null) ? '' : num(r.air),
+    date: r => r.etd ? etdNum(r) : '', tt: r => (r.tt === '' || r.tt == null) ? '' : num(r.tt),
+    fd: r => (r.fd === '' || r.fd == null) ? '' : num(r.fd),
+    source: r => (r.source || '').toLowerCase(), saved: r => num(r.ts) || ''
+  };
+  const skEmpty = v => v === '' || v === null || v === undefined;
+  function cmpBy(k, d) {
+    const f = SK[k] || SK.lane;
+    return (a, b) => {
+      const x = f(a), y = f(b);
+      /* 空值永远沉底，0 是有效值 */
+      if (skEmpty(x) && skEmpty(y)) return 0;
+      if (skEmpty(x)) return 1;
+      if (skEmpty(y)) return -1;
+      if (typeof x === 'string' || typeof y === 'string') {
+        const s = String(x).localeCompare(String(y));
+        return s ? s * d : 0;
+      }
+      return (x - y) * d;
+    };
+  }
+  function sortRows(rows, st) {
+    const base = rows.slice();
+    if (st.k) return base.sort(cmpBy(st.k, st.d));
+    return base.sort((a, b) => (a.pol + a.pod).localeCompare(b.pol + b.pod) || (num(a.p40 || a.p20) || 1e9) - (num(b.p40 || b.p20) || 1e9));
+  }
+  function thOf(st, k, label, cls) {
+    const on = st.k === k;
+    const state = on ? (st.d > 0 ? 'ascending' : 'descending') : 'none';
+    return '<th class="' + (cls ? cls + ' ' : '') + 'sort' + (on ? ' on' : '') + '" data-sk="' + k + '" tabindex="0" role="button" aria-sort="' + state + '">' + label +
+      (on ? '<i>' + (st.d > 0 ? '↑' : '↓') + '</i>' : '') + '</th>';
+  }
+  function bindSort(tbl, st, redraw) {
+    const toggle = h => {
+      const k = h.dataset.sk;
+      if (st.k === k) st.d = -st.d; else { st.k = k; st.d = DEFD[k] || 1; }
+      redraw();
+      const keep = tbl.querySelector('th[data-sk="' + k + '"]');
+      if (keep && document.activeElement !== keep) keep.focus();
+    };
+    tbl.addEventListener('click', e => {
+      const h = e.target.closest('[data-sk]');
+      if (!h) return;
+      toggle(h);
+    });
+    tbl.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const h = e.target.closest('[data-sk]');
+      if (!h) return;
+      e.preventDefault();
+      toggle(h);
+    });
+  }
+  return { fillSel, sortRows, thOf, bindSort };
+})();
 const SORTS = { lib: { k: '', d: 1 }, pick: { k: '', d: 1 } };
-const DEFD = { date: -1, saved: -1 };
-function etdNum(r) {
-  const m = /(\d{1,2})[.\/-](\d{1,2})/.exec(r.etd || '');
-  return m ? (+m[1]) * 100 + (+m[2]) : 0;
-}
-const SK = {
-  lane: r => (r.pol || '') + ' ' + (r.pod || ''),
-  carrier: r => (r.carrier || '').toLowerCase(),
-  p20: r => (r.p20 === '' || r.p20 == null) ? '' : num(r.p20),
-  p40: r => (r.p40 === '' || r.p40 == null) ? '' : num(r.p40),
-  air: r => (r.air === '' || r.air == null) ? '' : num(r.air),
-  date: r => r.etd ? etdNum(r) : '', tt: r => (r.tt === '' || r.tt == null) ? '' : num(r.tt),
-  fd: r => (r.fd === '' || r.fd == null) ? '' : num(r.fd),
-  source: r => (r.source || '').toLowerCase(), saved: r => num(r.ts) || ''
-};
-const skEmpty = v => v === '' || v === null || v === undefined;
-function cmpBy(k, d) {
-  const f = SK[k] || SK.lane;
-  return (a, b) => {
-    const x = f(a), y = f(b);
-    /* 空值永远沉底，0 是有效值 */
-    if (skEmpty(x) && skEmpty(y)) return 0;
-    if (skEmpty(x)) return 1;
-    if (skEmpty(y)) return -1;
-    if (typeof x === 'string' || typeof y === 'string') {
-      const s = String(x).localeCompare(String(y));
-      return s ? s * d : 0;
-    }
-    return (x - y) * d;
-  };
-}
-function sortRows(rows, st) {
-  const base = rows.slice();
-  if (st.k) return base.sort(cmpBy(st.k, st.d));
-  return base.sort((a, b) => (a.pol + a.pod).localeCompare(b.pol + b.pod) || (num(a.p40 || a.p20) || 1e9) - (num(b.p40 || b.p20) || 1e9));
-}
-function thOf(st, k, label, cls) {
-  const on = st.k === k;
-  const state = on ? (st.d > 0 ? 'ascending' : 'descending') : 'none';
-  return '<th class="' + (cls ? cls + ' ' : '') + 'sort' + (on ? ' on' : '') + '" data-sk="' + k + '" tabindex="0" role="button" aria-sort="' + state + '">' + label +
-    (on ? '<i>' + (st.d > 0 ? '↑' : '↓') + '</i>' : '') + '</th>';
-}
-function bindSort(tbl, st, redraw) {
-  const toggle = h => {
-    const k = h.dataset.sk;
-    if (st.k === k) st.d = -st.d; else { st.k = k; st.d = DEFD[k] || 1; }
-    redraw();
-    const keep = tbl.querySelector('th[data-sk="' + k + '"]');
-    if (keep && document.activeElement !== keep) keep.focus();
-  };
-  tbl.addEventListener('click', e => {
-    const h = e.target.closest('[data-sk]');
-    if (!h) return;
-    toggle(h);
-  });
-  tbl.addEventListener('keydown', e => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    const h = e.target.closest('[data-sk]');
-    if (!h) return;
-    e.preventDefault();
-    toggle(h);
-  });
-}
 
 function dateSortVal(t) {
   const m = /(\d{1,2})[.\/-](\d{1,2})(?!\d)/.exec(t);
@@ -2066,12 +2068,12 @@ function filtered() {
 
 let RATE_SEL = new Set();
 function drawLib() {
-  fillSel($('#fpol'), uniq(S.rates.map(r => r.pol)), 'All POL');
-  fillSel($('#fpod'), uniq(S.rates.map(r => r.pod)), 'All POD');
-  fillSel($('#fcar'), uniq(S.rates.map(r => r.carrier)), 'All carriers');
+  RateTable.fillSel($('#fpol'), uniq(S.rates.map(r => r.pol)), 'All POL');
+  RateTable.fillSel($('#fpod'), uniq(S.rates.map(r => r.pod)), 'All POD');
+  RateTable.fillSel($('#fcar'), uniq(S.rates.map(r => r.carrier)), 'All carriers');
   drawDateMenu();
   [...RATE_SEL].forEach(id => { if (!S.rates.some(r => r.id === id)) RATE_SEL.delete(id); });
-  const rows = sortRows(filtered(), SORTS.lib);
+  const rows = RateTable.sortRows(filtered(), SORTS.lib);
   $('#libN').textContent = rows.length + ' / ' + S.rates.length;
   const grp = $('#fgrp').checked;
   const st = SORTS.lib;
@@ -2080,9 +2082,9 @@ function drawLib() {
     ? '<colgroup><col style="width:3%"><col style="width:16%"><col style="width:10%"><col style="width:10%"><col style="width:7%"><col style="width:19%"><col style="width:5%"><col style="width:5%"><col style="width:15%"><col style="width:10%"></colgroup>'
     : '<colgroup><col style="width:3%"><col style="width:19%"><col style="width:11%"><col style="width:8%"><col style="width:8%"><col style="width:6%"><col style="width:16%"><col style="width:5%"><col style="width:5%"><col style="width:9%"><col style="width:10%"></colgroup>';
   h += '<thead><tr><th class="cb"><label><input type="checkbox" id="rateAll" title="Select all" aria-label="Select all rates"></label></th>';
-  if (!grp) h += thOf(st, 'lane', 'Lane');
-  h += thOf(st, 'carrier', 'Carrier') + thOf(st, 'p20', '20GP', 'n') + thOf(st, 'p40', '40HQ', 'n') + thOf(st, 'air', 'Air', 'n') +
-    thOf(st, 'date', 'Date') + thOf(st, 'tt', 'TT', 'n') + thOf(st, 'fd', 'Free', 'n') + thOf(st, 'source', 'Source') + '<th></th></tr></thead><tbody>';
+  if (!grp) h += RateTable.thOf(st, 'lane', 'Lane');
+  h += RateTable.thOf(st, 'carrier', 'Carrier') + RateTable.thOf(st, 'p20', '20GP', 'n') + RateTable.thOf(st, 'p40', '40HQ', 'n') + RateTable.thOf(st, 'air', 'Air', 'n') +
+    RateTable.thOf(st, 'date', 'Date') + RateTable.thOf(st, 'tt', 'TT', 'n') + RateTable.thOf(st, 'fd', 'Free', 'n') + RateTable.thOf(st, 'source', 'Source') + '<th></th></tr></thead><tbody>';
 
   if (!rows.length) {
     h += '<tr><td colspan="11"><div class="empty">' + (S.rates.length ? 'No rates match this filter' : 'No rates yet') + '</div></td></tr>';
@@ -2095,7 +2097,7 @@ function drawLib() {
       g.forEach(r => { const v = num(r.p40 || r.p20); if (v && (!best || v < best)) best = v; });
       h += '<tr class="grp"><td colspan="10"><div class="grp-in"><span>' + esc(g[0].pol) + ' → ' + esc(g[0].pod) + '</span>' +
         '<span><b>' + g.length + '</b>' + (g.length === 1 ? ' carrier' : ' carriers') + (best ? ' · lowest <span class="best mono">$' + fmt(best) + '</span>' : '') + '</span></div></td></tr>';
-      sortRows(g, st).forEach(r => { h += libRow(r, true, best); });
+      RateTable.sortRows(g, st).forEach(r => { h += libRow(r, true, best); });
     });
   } else {
     rows.forEach(r => { h += libRow(r, false, null); });
@@ -2281,7 +2283,7 @@ $('#fReset').onclick = () => {
   RATE_DATES.clear(); setDateOpen(false);
   $('#fgrp').checked = true; SORTS.lib = { k: '', d: 1 }; RATE_SEL.clear(); RATE_LAST = null; drawLib();
 };
-bindSort($('#libTable'), SORTS.lib, drawLib);
+RateTable.bindSort($('#libTable'), SORTS.lib, drawLib);
 </script>
 <script>
 /* ---------- 出报价 ---------- */
@@ -2497,11 +2499,11 @@ function autoPick() {
   QSEL = (band.length ? band : [last]).map(r => r.id);
 }
 function drawPick() {
-  fillSel($('#qPol'), uniq(S.rates.map(r => r.pol)), 'All POL');
-  fillSel($('#qPod'), uniq(S.rates.map(r => r.pod)), 'All POD');
+  RateTable.fillSel($('#qPol'), uniq(S.rates.map(r => r.pol)), 'All POL');
+  RateTable.fillSel($('#qPod'), uniq(S.rates.map(r => r.pod)), 'All POD');
   const q = flat($('#qSearch').value);
   const pol = $('#qPol').value, pod = $('#qPod').value;
-  const rows = sortRows(S.rates.filter(r => {
+  const rows = RateTable.sortRows(S.rates.filter(r => {
     if (pol && r.pol !== pol) return false;
     if (pod && r.pod !== pod) return false;
     if (q && flat([r.carrier, r.pol, r.pod, r.note].join(' ')).indexOf(q) < 0) return false;
@@ -2511,9 +2513,9 @@ function drawPick() {
   PICK_ROWS = rows.map(r => r.id);
 
   let h = '<colgroup><col style="width:4%"><col style="width:18%"><col style="width:18%"><col style="width:11%"><col style="width:11%"><col style="width:9%"><col style="width:14%"><col style="width:8%"><col style="width:7%"></colgroup>' +
-    '<thead><tr><th class="cb"><label><input type="checkbox" id="pickAll" title="Select all" aria-label="Select every rate in this filter"></label></th>' + thOf(st, 'lane', 'Lane') + thOf(st, 'carrier', 'Carrier') + thOf(st, 'p20', '20GP', 'n') +
-    thOf(st, 'p40', '40HQ', 'n') + thOf(st, 'air', 'Air', 'n') + thOf(st, 'date', 'Date') + thOf(st, 'tt', 'TT', 'n') +
-    thOf(st, 'fd', 'Free', 'n') + '</tr></thead><tbody>';
+    '<thead><tr><th class="cb"><label><input type="checkbox" id="pickAll" title="Select all" aria-label="Select every rate in this filter"></label></th>' + RateTable.thOf(st, 'lane', 'Lane') + RateTable.thOf(st, 'carrier', 'Carrier') + RateTable.thOf(st, 'p20', '20GP', 'n') +
+    RateTable.thOf(st, 'p40', '40HQ', 'n') + RateTable.thOf(st, 'air', 'Air', 'n') + RateTable.thOf(st, 'date', 'Date') + RateTable.thOf(st, 'tt', 'TT', 'n') +
+    RateTable.thOf(st, 'fd', 'Free', 'n') + '</tr></thead><tbody>';
   if (!rows.length) h += '<tr><td colspan="9"><div class="empty">' + (S.rates.length ? 'No rates match this filter' : 'No rates yet') + '</div></td></tr>';
   rows.forEach(r => {
     const on = QSEL.indexOf(r.id) >= 0;
@@ -3009,7 +3011,7 @@ $('#btnTpl').onclick = openTpls;
 $('#btnLocal').onclick = openLocals;
 $('#btnReset').onclick = () => { QDIRTY = false; drawOut(true); };
 
-bindSort($('#pickTable'), SORTS.pick, drawPick);
+RateTable.bindSort($('#pickTable'), SORTS.pick, drawPick);
 /* 表头一次选完当前筛选，再点一次全取消 */
 $('#pickTable').addEventListener('change', e => {
   if (e.target.id === 'pickAll') {
