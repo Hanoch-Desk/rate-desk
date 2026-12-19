@@ -1475,8 +1475,8 @@ function go(v) {
   if (location.hash !== '#' + v) { location.hash = v; return; }
   VIEWS.forEach(x => $('#v-' + x).classList.toggle('on', x === v));
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
-  if (v === 'lib') drawLib();
-  else if (typeof setDateOpen === 'function') setDateOpen(false);
+  if (v === 'lib') Rates.draw();
+  else Rates.closeDateMenu();
   if (v === 'quote') drawQuote();
   if (v === 'rec') drawRec();
   window.scrollTo(0, 0);
@@ -2004,295 +2004,292 @@ const RateTable = (() => {
   }
   return { fillSel, sortRows, thOf, bindSort };
 })();
-const SORTS = { lib: { k: '', d: 1 }, pick: { k: '', d: 1 } };
+const PICK_SORT = { k: '', d: 1 };
 
-function dateSortVal(t) {
-  const m = /(\d{1,2})[.\/-](\d{1,2})(?!\d)/.exec(t);
-  if (m) return (+m[1]) * 100 + (+m[2]);
-  return 0;
-}
-/* 日期多选下拉：RATE_DATES 为空 = 不按日期过滤 */
-let RATE_DATES = new Set();
-let DATE_OPEN = false, DATE_OPTS = '';
-function setDateOpen(on) {
-  DATE_OPEN = on;
-  const menu = $('#fdateMenu'), btn = $('#fdateBtn');
-  if (menu) menu.classList.toggle('hidden', !on);
-  if (btn) btn.setAttribute('aria-expanded', on ? 'true' : 'false');
-}
-function syncDateMenu() {
-  const menu = $('#fdateMenu');
-  if (!menu) return;
-  const boxes = menu.querySelectorAll('[data-dpick]');
-  let all = boxes.length > 0;
-  boxes.forEach(cb => {
-    const on = RATE_DATES.has(cb.dataset.dpick);
-    cb.checked = on;
-    const opt = cb.closest('.dopt'); if (opt) opt.setAttribute('aria-selected', on ? 'true' : 'false');
-    if (!on) all = false;
-  });
-  const dall = $('#fdateAll');
-  if (dall) {
-    dall.textContent = all ? 'Clear all' : 'Select all';
-    dall.setAttribute('aria-pressed', all ? 'true' : 'false');
+/* ---------- 价格表 ---------- */
+const Rates = (() => {
+  let sort = { k: '', d: 1 };
+  function dateSortVal(t) {
+    const m = /(\d{1,2})[.\/-](\d{1,2})(?!\d)/.exec(t);
+    if (m) return (+m[1]) * 100 + (+m[2]);
+    return 0;
   }
-  const n = RATE_DATES.size;
-  const btn = $('#fdateBtn'), lab = $('#fdateLab');
-  if (lab) lab.textContent = !n ? 'All dates' : n === 1 ? [...RATE_DATES][0] : n + ' dates';
-  if (btn) { btn.classList.toggle('on', n > 0); btn.title = n ? 'Filter by date · ' + n + ' selected' : 'Filter by date'; }
-}
-function drawDateMenu() {
-  const dcounts = {};
-  S.rates.forEach(r => { const d = dateText(r); if (d) dcounts[d] = (dcounts[d] || 0) + 1; });
-  [...RATE_DATES].forEach(d => { if (!dcounts[d]) RATE_DATES.delete(d); });
-  const vals = Object.keys(dcounts).sort((a, b) => dateSortVal(a) - dateSortVal(b) || a.localeCompare(b));
-  const sig = vals.map(v => v + ':' + dcounts[v]).join('|');
-  const menu = $('#fdateMenu');
-  if (menu && sig !== DATE_OPTS) {
-    DATE_OPTS = sig;
-    const st = menu.scrollTop;
-    menu.innerHTML = vals.length
-      ? '<button type="button" class="dall" id="fdateAll"></button><div class="dsep"></div>' +
-        vals.map(v => '<label class="dopt" role="option"><input type="checkbox" data-dpick="' + esc(v) + '"><span>' + esc(v) + '</span><span class="dc">' + dcounts[v] + '</span></label>').join('')
-      : '<div class="dopt">No dates yet</div>';
-    menu.scrollTop = st;
+  /* 日期多选下拉：rateDates 为空 = 不按日期过滤 */
+  let rateDates = new Set();
+  let dateOpen = false, dateOpts = '';
+  function setDateOpen(on) {
+    dateOpen = on;
+    const menu = $('#fdateMenu'), btn = $('#fdateBtn');
+    if (menu) menu.classList.toggle('hidden', !on);
+    if (btn) btn.setAttribute('aria-expanded', on ? 'true' : 'false');
   }
-  syncDateMenu();
-}
-function filtered() {
-  const q = flat($('#fq').value);
-  const pol = $('#fpol').value, pod = $('#fpod').value, car = $('#fcar').value;
-  return S.rates.filter(r => {
-    if (pol && r.pol !== pol) return false;
-    if (pod && r.pod !== pod) return false;
-    if (car && r.carrier !== car) return false;
-    if (RATE_DATES.size && !RATE_DATES.has(dateText(r))) return false;
-    if (q) {
-      const s = flat([r.carrier, r.pol, r.pod, r.note, r.source, r.etd].join(' '));
-      if (s.indexOf(q) < 0) return false;
-    }
-    return true;
-  }).sort((a, b) => (a.pol + a.pod).localeCompare(b.pol + b.pod) || (num(a.p40 || a.p20) || 1e9) - (num(b.p40 || b.p20) || 1e9));
-}
-
-let RATE_SEL = new Set();
-function drawLib() {
-  RateTable.fillSel($('#fpol'), uniq(S.rates.map(r => r.pol)), 'All POL');
-  RateTable.fillSel($('#fpod'), uniq(S.rates.map(r => r.pod)), 'All POD');
-  RateTable.fillSel($('#fcar'), uniq(S.rates.map(r => r.carrier)), 'All carriers');
-  drawDateMenu();
-  [...RATE_SEL].forEach(id => { if (!S.rates.some(r => r.id === id)) RATE_SEL.delete(id); });
-  const rows = RateTable.sortRows(filtered(), SORTS.lib);
-  $('#libN').textContent = rows.length + ' / ' + S.rates.length;
-  const grp = $('#fgrp').checked;
-  const st = SORTS.lib;
-
-  let h = grp
-    ? '<colgroup><col style="width:3%"><col style="width:16%"><col style="width:10%"><col style="width:10%"><col style="width:7%"><col style="width:19%"><col style="width:5%"><col style="width:5%"><col style="width:15%"><col style="width:10%"></colgroup>'
-    : '<colgroup><col style="width:3%"><col style="width:19%"><col style="width:11%"><col style="width:8%"><col style="width:8%"><col style="width:6%"><col style="width:16%"><col style="width:5%"><col style="width:5%"><col style="width:9%"><col style="width:10%"></colgroup>';
-  h += '<thead><tr><th class="cb"><label><input type="checkbox" id="rateAll" title="Select all" aria-label="Select all rates"></label></th>';
-  if (!grp) h += RateTable.thOf(st, 'lane', 'Lane');
-  h += RateTable.thOf(st, 'carrier', 'Carrier') + RateTable.thOf(st, 'p20', '20GP', 'n') + RateTable.thOf(st, 'p40', '40HQ', 'n') + RateTable.thOf(st, 'air', 'Air', 'n') +
-    RateTable.thOf(st, 'date', 'Date') + RateTable.thOf(st, 'tt', 'TT', 'n') + RateTable.thOf(st, 'fd', 'Free', 'n') + RateTable.thOf(st, 'source', 'Source') + '<th></th></tr></thead><tbody>';
-
-  if (!rows.length) {
-    h += '<tr><td colspan="11"><div class="empty">' + (S.rates.length ? 'No rates match this filter' : 'No rates yet') + '</div></td></tr>';
-  } else if (grp) {
-    const keys = [];
-    rows.forEach(r => { const k = r.pol + '…' + r.pod; if (keys.indexOf(k) < 0) keys.push(k); });
-    keys.forEach(k => {
-      const g = rows.filter(r => r.pol + '…' + r.pod === k);
-      let best = null;
-      g.forEach(r => { const v = num(r.p40 || r.p20); if (v && (!best || v < best)) best = v; });
-      h += '<tr class="grp"><td colspan="10"><div class="grp-in"><span>' + esc(g[0].pol) + ' → ' + esc(g[0].pod) + '</span>' +
-        '<span><b>' + g.length + '</b>' + (g.length === 1 ? ' carrier' : ' carriers') + (best ? ' · lowest <span class="best mono">$' + fmt(best) + '</span>' : '') + '</span></div></td></tr>';
-      RateTable.sortRows(g, st).forEach(r => { h += libRow(r, true, best); });
+  function syncDateMenu() {
+    const menu = $('#fdateMenu');
+    if (!menu) return;
+    const boxes = menu.querySelectorAll('[data-dpick]');
+    let all = boxes.length > 0;
+    boxes.forEach(cb => {
+      const on = rateDates.has(cb.dataset.dpick);
+      cb.checked = on;
+      const opt = cb.closest('.dopt'); if (opt) opt.setAttribute('aria-selected', on ? 'true' : 'false');
+      if (!on) all = false;
     });
-  } else {
-    rows.forEach(r => { h += libRow(r, false, null); });
+    const dall = $('#fdateAll');
+    if (dall) {
+      dall.textContent = all ? 'Clear all' : 'Select all';
+      dall.setAttribute('aria-pressed', all ? 'true' : 'false');
+    }
+    const n = rateDates.size;
+    const btn = $('#fdateBtn'), lab = $('#fdateLab');
+    if (lab) lab.textContent = !n ? 'All dates' : n === 1 ? [...rateDates][0] : n + ' dates';
+    if (btn) { btn.classList.toggle('on', n > 0); btn.title = n ? 'Filter by date · ' + n + ' selected' : 'Filter by date'; }
   }
-  h += '</tbody>';
-  $('#libTable').innerHTML = h;
+  function drawDateMenu() {
+    const dcounts = {};
+    S.rates.forEach(r => { const d = dateText(r); if (d) dcounts[d] = (dcounts[d] || 0) + 1; });
+    [...rateDates].forEach(d => { if (!dcounts[d]) rateDates.delete(d); });
+    const vals = Object.keys(dcounts).sort((a, b) => dateSortVal(a) - dateSortVal(b) || a.localeCompare(b));
+    const sig = vals.map(v => v + ':' + dcounts[v]).join('|');
+    const menu = $('#fdateMenu');
+    if (menu && sig !== dateOpts) {
+      dateOpts = sig;
+      const st = menu.scrollTop;
+      menu.innerHTML = vals.length
+        ? '<button type="button" class="dall" id="fdateAll"></button><div class="dsep"></div>' +
+          vals.map(v => '<label class="dopt" role="option"><input type="checkbox" data-dpick="' + esc(v) + '"><span>' + esc(v) + '</span><span class="dc">' + dcounts[v] + '</span></label>').join('')
+        : '<div class="dopt">No dates yet</div>';
+      menu.scrollTop = st;
+    }
+    syncDateMenu();
+  }
+  function filtered() {
+    const q = flat($('#fq').value);
+    const pol = $('#fpol').value, pod = $('#fpod').value, car = $('#fcar').value;
+    return S.rates.filter(r => {
+      if (pol && r.pol !== pol) return false;
+      if (pod && r.pod !== pod) return false;
+      if (car && r.carrier !== car) return false;
+      if (rateDates.size && !rateDates.has(dateText(r))) return false;
+      if (q) {
+        const s = flat([r.carrier, r.pol, r.pod, r.note, r.source, r.etd].join(' '));
+        if (s.indexOf(q) < 0) return false;
+      }
+      return true;
+    }).sort((a, b) => (a.pol + a.pod).localeCompare(b.pol + b.pod) || (num(a.p40 || a.p20) || 1e9) - (num(b.p40 || b.p20) || 1e9));
+  }
 
-  const pick = rows.filter(r => RATE_SEL.has(r.id)).length;
-  const hall = $('#rateAll');
-  if (hall) {
-    hall.disabled = !rows.length;
-    hall.checked = pick > 0 && pick === rows.length;
-    hall.indeterminate = pick > 0 && pick < rows.length;
+  let rateSel = new Set();
+  function draw() {
+    RateTable.fillSel($('#fpol'), uniq(S.rates.map(r => r.pol)), 'All POL');
+    RateTable.fillSel($('#fpod'), uniq(S.rates.map(r => r.pod)), 'All POD');
+    RateTable.fillSel($('#fcar'), uniq(S.rates.map(r => r.carrier)), 'All carriers');
+    drawDateMenu();
+    [...rateSel].forEach(id => { if (!S.rates.some(r => r.id === id)) rateSel.delete(id); });
+    const rows = RateTable.sortRows(filtered(), sort);
+    $('#libN').textContent = rows.length + ' / ' + S.rates.length;
+    const grp = $('#fgrp').checked;
+    const st = sort;
+
+    let h = grp
+      ? '<colgroup><col style="width:3%"><col style="width:16%"><col style="width:10%"><col style="width:10%"><col style="width:7%"><col style="width:19%"><col style="width:5%"><col style="width:5%"><col style="width:15%"><col style="width:10%"></colgroup>'
+      : '<colgroup><col style="width:3%"><col style="width:19%"><col style="width:11%"><col style="width:8%"><col style="width:8%"><col style="width:6%"><col style="width:16%"><col style="width:5%"><col style="width:5%"><col style="width:9%"><col style="width:10%"></colgroup>';
+    h += '<thead><tr><th class="cb"><label><input type="checkbox" id="rateAll" title="Select all" aria-label="Select all rates"></label></th>';
+    if (!grp) h += RateTable.thOf(st, 'lane', 'Lane');
+    h += RateTable.thOf(st, 'carrier', 'Carrier') + RateTable.thOf(st, 'p20', '20GP', 'n') + RateTable.thOf(st, 'p40', '40HQ', 'n') + RateTable.thOf(st, 'air', 'Air', 'n') +
+      RateTable.thOf(st, 'date', 'Date') + RateTable.thOf(st, 'tt', 'TT', 'n') + RateTable.thOf(st, 'fd', 'Free', 'n') + RateTable.thOf(st, 'source', 'Source') + '<th></th></tr></thead><tbody>';
+
+    if (!rows.length) {
+      h += '<tr><td colspan="11"><div class="empty">' + (S.rates.length ? 'No rates match this filter' : 'No rates yet') + '</div></td></tr>';
+    } else if (grp) {
+      const keys = [];
+      rows.forEach(r => { const k = r.pol + '…' + r.pod; if (keys.indexOf(k) < 0) keys.push(k); });
+      keys.forEach(k => {
+        const g = rows.filter(r => r.pol + '…' + r.pod === k);
+        let best = null;
+        g.forEach(r => { const v = num(r.p40 || r.p20); if (v && (!best || v < best)) best = v; });
+        h += '<tr class="grp"><td colspan="10"><div class="grp-in"><span>' + esc(g[0].pol) + ' → ' + esc(g[0].pod) + '</span>' +
+          '<span><b>' + g.length + '</b>' + (g.length === 1 ? ' carrier' : ' carriers') + (best ? ' · lowest <span class="best mono">$' + fmt(best) + '</span>' : '') + '</span></div></td></tr>';
+        RateTable.sortRows(g, st).forEach(r => { h += libRow(r, true, best); });
+      });
+    } else {
+      rows.forEach(r => { h += libRow(r, false, null); });
+    }
+    h += '</tbody>';
+    $('#libTable').innerHTML = h;
+    paintRateSel(rows);
+    const ex = $('#rateExpired');
+    if (ex) ex.hidden = !rows.some(r => staleOf(r));
   }
-  const bar = $('#rateSel');
-  if (bar) { bar.hidden = !RATE_SEL.size; const n = $('#rateSelN'); if (n) n.textContent = RATE_SEL.size; }
-  const ex = $('#rateExpired');
-  if (ex) ex.hidden = !rows.some(r => staleOf(r));
-}
-function libRow(r, grp, best) {
-  const mine = num(r.p40 || r.p20 || r.air);
-  const isBest = grp && best && mine === best;
-  let d40 = '';
-  if (r.p40 !== '' && r.prev40 !== undefined && r.prev40 !== '' && num(r.prev40) !== num(r.p40)) {
-    const dd = num(r.p40) - num(r.prev40);
-    d40 = '<span class="dl ' + (dd > 0 ? 'up' : 'dn') + '" title="prev $' + fmt(r.prev40) + '">' + (dd > 0 ? '↑' : '↓') + '</span>';
+  function libRow(r, grp, best) {
+    const mine = num(r.p40 || r.p20 || r.air);
+    const isBest = grp && best && mine === best;
+    let d40 = '';
+    if (r.p40 !== '' && r.prev40 !== undefined && r.prev40 !== '' && num(r.prev40) !== num(r.p40)) {
+      const dd = num(r.p40) - num(r.prev40);
+      d40 = '<span class="dl ' + (dd > 0 ? 'up' : 'dn') + '" title="prev $' + fmt(r.prev40) + '">' + (dd > 0 ? '↑' : '↓') + '</span>';
+    }
+    let h = '<tr' + (rateSel.has(r.id) ? ' class="on"' : '') + ' data-rrow="' + r.id + '"><td class="cb"><label><input type="checkbox" data-rpick="' + r.id + '"' + (rateSel.has(r.id) ? ' checked' : '') + ' aria-label="Select ' + esc(r.carrier || 'rate') + ' ' + esc(r.pol) + ' → ' + esc(r.pod) + '"></label></td>';
+    if (!grp) h += '<td title="' + esc(r.pol + ' → ' + r.pod) + '">' + esc(r.pol) + ' → ' + esc(r.pod) + '</td>';
+    h += '<td class="car" title="' + esc(r.carrier || '—') + (r.note ? ' · ' + esc(r.note) : '') + '">' + esc(r.carrier || '—') + '</td>';
+    h += '<td class="n">' + (r.p20 !== '' ? '$' + fmt(r.p20) : '—') + '</td>';
+    h += '<td class="n' + (isBest ? ' best-n' : '') + '">' + (r.p40 !== '' ? '$' + fmt(r.p40) + d40 : '—') + '</td>' + '<td class="n">' + (r.air ? '$' + fmt(r.air) : '—') + '</td>';
+    h += '<td>' + (dateText(r) ? esc(dateText(r)) : '—') + flagOf(r) + '</td>';
+    h += '<td class="n">' + (dv(r.tt) ? dv(r.tt) + 'd' : '—') + '</td>';
+    h += '<td class="n">' + (dv(r.fd) ? dv(r.fd) + 'd' : '—') + '</td>';
+    h += '<td class="sub" title="' + esc(r.source || '') + '">' + esc(r.source || '') + (r.ts ? ' · ' + dstr(r.ts) : '') + '</td>';
+    h += '<td><span class="rowacts"><button class="btn link" data-edit="' + r.id + '" aria-label="Edit ' + esc(r.carrier || '') + ' ' + esc(r.pol) + ' → ' + esc(r.pod) + '">Edit</button><button class="btn link" data-del="' + r.id + '" aria-label="Delete ' + esc(r.carrier || '') + ' ' + esc(r.pol) + ' → ' + esc(r.pod) + '">Delete</button></span></td></tr>';
+    return h;
   }
-  let h = '<tr' + (RATE_SEL.has(r.id) ? ' class="on"' : '') + ' data-rrow="' + r.id + '"><td class="cb"><label><input type="checkbox" data-rpick="' + r.id + '"' + (RATE_SEL.has(r.id) ? ' checked' : '') + ' aria-label="Select ' + esc(r.carrier || 'rate') + ' ' + esc(r.pol) + ' → ' + esc(r.pod) + '"></label></td>';
-  if (!grp) h += '<td title="' + esc(r.pol + ' → ' + r.pod) + '">' + esc(r.pol) + ' → ' + esc(r.pod) + '</td>';
-  h += '<td class="car" title="' + esc(r.carrier || '—') + (r.note ? ' · ' + esc(r.note) : '') + '">' + esc(r.carrier || '—') + '</td>';
-  h += '<td class="n">' + (r.p20 !== '' ? '$' + fmt(r.p20) : '—') + '</td>';
-  h += '<td class="n' + (isBest ? ' best-n' : '') + '">' + (r.p40 !== '' ? '$' + fmt(r.p40) + d40 : '—') + '</td>' + '<td class="n">' + (r.air ? '$' + fmt(r.air) : '—') + '</td>';
-  h += '<td>' + (dateText(r) ? esc(dateText(r)) : '—') + flagOf(r) + '</td>';
-  h += '<td class="n">' + (dv(r.tt) ? dv(r.tt) + 'd' : '—') + '</td>';
-  h += '<td class="n">' + (dv(r.fd) ? dv(r.fd) + 'd' : '—') + '</td>';
-  h += '<td class="sub" title="' + esc(r.source || '') + '">' + esc(r.source || '') + (r.ts ? ' · ' + dstr(r.ts) : '') + '</td>';
-  h += '<td><span class="rowacts"><button class="btn link" data-edit="' + r.id + '" aria-label="Edit ' + esc(r.carrier || '') + ' ' + esc(r.pol) + ' → ' + esc(r.pod) + '">Edit</button><button class="btn link" data-del="' + r.id + '" aria-label="Delete ' + esc(r.carrier || '') + ' ' + esc(r.pol) + ' → ' + esc(r.pod) + '">Delete</button></span></td></tr>';
-  return h;
-}
-function paintRateSel() {
-  $('#libTable').querySelectorAll('[data-rpick]').forEach(cb => {
-    const on = RATE_SEL.has(cb.dataset.rpick);
-    cb.checked = on;
-    const tr = cb.closest('tr'); if (tr) tr.classList.toggle('on', on);
+  function paintRateSel(rows) {
+    $('#libTable').querySelectorAll('[data-rpick]').forEach(cb => {
+      const on = rateSel.has(cb.dataset.rpick);
+      cb.checked = on;
+      const tr = cb.closest('tr'); if (tr) tr.classList.toggle('on', on);
+    });
+    const pick = rows.filter(r => rateSel.has(r.id)).length;
+    const hall = $('#rateAll');
+    if (hall) {
+      hall.disabled = !rows.length;
+      hall.checked = pick > 0 && pick === rows.length;
+      hall.indeterminate = pick > 0 && pick < rows.length;
+    }
+    const bar = $('#rateSel');
+    if (bar) { bar.hidden = !rateSel.size; const n = $('#rateSelN'); if (n) n.textContent = rateSel.size; }
+  }
+  let rateLast = null;
+  $('#libTable').addEventListener('change', e => {
+    if (e.target.id === 'rateAll') {
+      const rows = filtered();
+      if (e.target.checked) rows.forEach(r => rateSel.add(r.id)); else rows.forEach(r => rateSel.delete(r.id));
+      paintRateSel(filtered()); return;
+    }
+    const p = e.target.closest('[data-rpick]');
+    if (!p) return;
+    if (e.target.checked) rateSel.add(p.dataset.rpick); else rateSel.delete(p.dataset.rpick);
+    rateLast = p.dataset.rpick;
+    paintRateSel(filtered());
   });
-  const rows = filtered(), pick = rows.filter(r => RATE_SEL.has(r.id)).length;
-  const hall = $('#rateAll');
-  if (hall) {
-    hall.disabled = !rows.length;
-    hall.checked = pick > 0 && pick === rows.length;
-    hall.indeterminate = pick > 0 && pick < rows.length;
+  $('#fdateBtn').onclick = e => { e.stopPropagation(); setDateOpen(!dateOpen); };
+  document.addEventListener('click', e => { if (dateOpen && !e.target.closest('#fdateWrap')) setDateOpen(false); });
+  $('#fdateMenu').addEventListener('click', e => {
+    const all = e.target.closest('#fdateAll');
+    if (!all) return;
+    const boxes = $('#fdateMenu').querySelectorAll('[data-dpick]');
+    const every = boxes.length > 0 && Array.from(boxes).every(cb => rateDates.has(cb.dataset.dpick));
+    boxes.forEach(cb => { if (every) rateDates.delete(cb.dataset.dpick); else rateDates.add(cb.dataset.dpick); });
+    rateSel.clear(); rateLast = null;
+    syncDateMenu();
+    draw();
+  });
+  $('#fdateMenu').addEventListener('change', e => {
+    const cb = e.target.closest('[data-dpick]');
+    if (!cb) return;
+    if (cb.checked) rateDates.add(cb.dataset.dpick); else rateDates.delete(cb.dataset.dpick);
+    rateSel.clear(); rateLast = null;
+    syncDateMenu();
+    draw();
+  });
+  function askDeleteRates(ids) {
+    if (!ids.length) return;
+    const n = ids.length;
+    modal(n === 1 ? 'Delete 1 rate' : 'Delete ' + n + ' rates',
+      '<p class="mtxt">' + (n === 1 ? 'This rate' : 'These ' + n + ' rates') + ' will be removed. Saved quotes keep their text.</p>',
+      'Delete', () => {
+        const set = new Set(ids);
+        S.rates = S.rates.filter(r => !set.has(r.id));
+        rateSel.clear(); save(); draw(); toast('Deleted ' + n);
+      });
+    const k = $('#modal [data-k]'); if (k) k.classList.add('danger');
   }
-  const bar = $('#rateSel');
-  if (bar) { bar.hidden = !RATE_SEL.size; const n = $('#rateSelN'); if (n) n.textContent = RATE_SEL.size; }
-}
-let RATE_LAST = null;
-$('#libTable').addEventListener('change', e => {
-  if (e.target.id === 'rateAll') {
-    const rows = filtered();
-    if (e.target.checked) rows.forEach(r => RATE_SEL.add(r.id)); else rows.forEach(r => RATE_SEL.delete(r.id));
-    paintRateSel(); return;
-  }
-  const p = e.target.closest('[data-rpick]');
-  if (!p) return;
-  if (e.target.checked) RATE_SEL.add(p.dataset.rpick); else RATE_SEL.delete(p.dataset.rpick);
-  RATE_LAST = p.dataset.rpick;
-  paintRateSel();
-});
-$('#libTable').addEventListener('click', e => {
-  if (e.target.closest('button, a, input, label, select')) return;
-  const tr = e.target.closest('tr[data-rrow]'); if (!tr) return;
-  if (!e.shiftKey && String(window.getSelection())) return;
-  const id = tr.dataset.rrow;
-  if (e.shiftKey && RATE_LAST && RATE_LAST !== id) {
-    const ids = Array.from($('#libTable').querySelectorAll('tr[data-rrow]')).map(x => x.dataset.rrow);
-    const a = ids.indexOf(RATE_LAST), b = ids.indexOf(id);
-    if (a >= 0 && b >= 0) {
-      const add = !RATE_SEL.has(id);
-      ids.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(x => { if (add) RATE_SEL.add(x); else RATE_SEL.delete(x); });
-      RATE_LAST = id;
-      try { window.getSelection().removeAllRanges(); } catch (err) {}
-      paintRateSel();
+  $('#rateSelDel').onclick = () => askDeleteRates([...rateSel]);
+  $('#rateSelLane').onclick = () => {
+    const rows = [...rateSel].map(id => S.rates.find(r => r.id === id)).filter(Boolean);
+    if (!rows.length) return;
+    const same = k => rows.every(r => r[k] === rows[0][k]) ? rows[0][k] : '';
+    const body = '<p class="mtxt">Applies to <b>' + rows.length + '</b> selected rate' + (rows.length > 1 ? 's' : '') + '. Leave a field blank to keep what is there.</p>' +
+      '<div class="mgrid">' +
+      '<label class="fld"><span>POL</span><input id="l_pol" value="' + esc(same('pol')) + '" placeholder="unchanged"></label>' +
+      '<label class="fld"><span>POD</span><input id="l_pod" value="' + esc(same('pod')) + '" placeholder="unchanged"></label>' +
+      '</div>';
+    modal('Set lane', body, 'Apply', m => {
+      const pol = m.querySelector('#l_pol').value.trim(), pod = m.querySelector('#l_pod').value.trim();
+      if (!pol && !pod) { toast('Nothing to change'); return false; }
+      const np = pol ? (portEN(pol) || pol) : '', nd = pod ? (portEN(pod) || pod) : '';
+      rows.forEach(r => {
+        if (np) r.pol = np;
+        if (nd) r.pod = nd;
+        r.ts = Date.now();
+      });
+      const before = S.rates.length;
+      dedupeRates();
+      const dup = before - S.rates.length;
+      rateSel.clear(); save(); draw();
+      toast('Lane updated on ' + rows.length + (dup > 0 ? ', ' + dup + ' merged' : ''));
+    });
+  };
+  $('#rateSelClear').onclick = () => { rateSel.clear(); draw(); };
+  $('#rateExpired').onclick = () => {
+    filtered().forEach(r => { if (staleOf(r)) rateSel.add(r.id); });
+    draw();
+  };
+  $('#libTable').addEventListener('click', e => {
+    const ed = e.target.closest('[data-edit]'), dl = e.target.closest('[data-del]');
+    if (ed) {
+      const r = S.rates.find(x => x.id === ed.dataset.edit);
+      if (!r) return;
+      modal('Edit rate', RateForm.rowFields(r), 'Save', m => {
+        Object.assign(r, RateForm.readModal(m), { ts: Date.now() });
+        save(); draw(); toast('Updated');
+      });
       return;
     }
-  }
-  if (RATE_SEL.has(id)) RATE_SEL.delete(id); else RATE_SEL.add(id);
-  RATE_LAST = id;
-  paintRateSel();
-});
-$('#fdateBtn').onclick = e => { e.stopPropagation(); setDateOpen(!DATE_OPEN); };
-document.addEventListener('click', e => { if (DATE_OPEN && !e.target.closest('#fdateWrap')) setDateOpen(false); });
-$('#fdateMenu').addEventListener('click', e => {
-  const all = e.target.closest('#fdateAll');
-  if (!all) return;
-  const boxes = $('#fdateMenu').querySelectorAll('[data-dpick]');
-  const every = boxes.length > 0 && Array.from(boxes).every(cb => RATE_DATES.has(cb.dataset.dpick));
-  boxes.forEach(cb => { if (every) RATE_DATES.delete(cb.dataset.dpick); else RATE_DATES.add(cb.dataset.dpick); });
-  RATE_SEL.clear(); RATE_LAST = null;
-  syncDateMenu();
-  drawLib();
-});
-$('#fdateMenu').addEventListener('change', e => {
-  const cb = e.target.closest('[data-dpick]');
-  if (!cb) return;
-  if (cb.checked) RATE_DATES.add(cb.dataset.dpick); else RATE_DATES.delete(cb.dataset.dpick);
-  RATE_SEL.clear(); RATE_LAST = null;
-  syncDateMenu();
-  drawLib();
-});
-function askDeleteRates(ids) {
-  if (!ids.length) return;
-  const n = ids.length;
-  modal(n === 1 ? 'Delete 1 rate' : 'Delete ' + n + ' rates',
-    '<p class="mtxt">' + (n === 1 ? 'This rate' : 'These ' + n + ' rates') + ' will be removed. Saved quotes keep their text.</p>',
-    'Delete', () => {
-      const set = new Set(ids);
-      S.rates = S.rates.filter(r => !set.has(r.id));
-      RATE_SEL.clear(); save(); drawLib(); toast('Deleted ' + n);
-    });
-  const k = $('#modal [data-k]'); if (k) k.classList.add('danger');
-}
-$('#rateSelDel').onclick = () => askDeleteRates([...RATE_SEL]);
-$('#rateSelLane').onclick = () => {
-  const rows = [...RATE_SEL].map(id => S.rates.find(r => r.id === id)).filter(Boolean);
-  if (!rows.length) return;
-  const same = k => rows.every(r => r[k] === rows[0][k]) ? rows[0][k] : '';
-  const body = '<p class="mtxt">Applies to <b>' + rows.length + '</b> selected rate' + (rows.length > 1 ? 's' : '') + '. Leave a field blank to keep what is there.</p>' +
-    '<div class="mgrid">' +
-    '<label class="fld"><span>POL</span><input id="l_pol" value="' + esc(same('pol')) + '" placeholder="unchanged"></label>' +
-    '<label class="fld"><span>POD</span><input id="l_pod" value="' + esc(same('pod')) + '" placeholder="unchanged"></label>' +
-    '</div>';
-  modal('Set lane', body, 'Apply', m => {
-    const pol = m.querySelector('#l_pol').value.trim(), pod = m.querySelector('#l_pod').value.trim();
-    if (!pol && !pod) { toast('Nothing to change'); return false; }
-    const np = pol ? (portEN(pol) || pol) : '', nd = pod ? (portEN(pod) || pod) : '';
-    rows.forEach(r => {
-      if (np) r.pol = np;
-      if (nd) r.pod = nd;
-      r.ts = Date.now();
-    });
-    const before = S.rates.length;
-    dedupeRates();
-    const dup = before - S.rates.length;
-    RATE_SEL.clear(); save(); drawLib();
-    toast('Lane updated on ' + rows.length + (dup > 0 ? ', ' + dup + ' merged' : ''));
+    if (dl) {
+      const r = S.rates.find(x => x.id === dl.dataset.del);
+      if (!r) return;
+      modal('Delete rate', '<p class="mtxt">' + esc(r.carrier || '—') + ' · ' + esc(r.pol) + ' → ' + esc(r.pod) +
+        '　$' + fmt(r.p20) + '/' + fmt(r.p40) + '</p>', 'Delete', () => {
+        S.rates = S.rates.filter(x => x.id !== dl.dataset.del);
+        save(); draw(); toast('Deleted');
+      });
+      return;
+    }
+    if (e.target.closest('button, a, input, label, select')) return;
+    const tr = e.target.closest('tr[data-rrow]'); if (!tr) return;
+    if (!e.shiftKey && String(window.getSelection())) return;
+    const id = tr.dataset.rrow;
+    if (e.shiftKey && rateLast && rateLast !== id) {
+      const ids = Array.from($('#libTable').querySelectorAll('tr[data-rrow]')).map(x => x.dataset.rrow);
+      const a = ids.indexOf(rateLast), b = ids.indexOf(id);
+      if (a >= 0 && b >= 0) {
+        const add = !rateSel.has(id);
+        ids.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(x => { if (add) rateSel.add(x); else rateSel.delete(x); });
+        rateLast = id;
+        try { window.getSelection().removeAllRanges(); } catch (err) {}
+        paintRateSel(filtered());
+        return;
+      }
+    }
+    if (rateSel.has(id)) rateSel.delete(id); else rateSel.add(id);
+    rateLast = id;
+    paintRateSel(filtered());
   });
-};
-$('#rateSelClear').onclick = () => { RATE_SEL.clear(); drawLib(); };
-$('#rateExpired').onclick = () => {
-  filtered().forEach(r => { if (staleOf(r)) RATE_SEL.add(r.id); });
-  drawLib();
-};
-$('#libTable').addEventListener('click', e => {
-  const ed = e.target.closest('[data-edit]'), dl = e.target.closest('[data-del]');
-  if (ed) {
-    const r = S.rates.find(x => x.id === ed.dataset.edit);
-    if (!r) return;
-    modal('Edit rate', RateForm.rowFields(r), 'Save', m => {
-      Object.assign(r, RateForm.readModal(m), { ts: Date.now() });
-      save(); drawLib(); toast('Updated');
-    });
-  }
-  if (dl) {
-    const r = S.rates.find(x => x.id === dl.dataset.del);
-    if (!r) return;
-    modal('Delete rate', '<p class="mtxt">' + esc(r.carrier || '—') + ' · ' + esc(r.pol) + ' → ' + esc(r.pod) +
-      '　$' + fmt(r.p20) + '/' + fmt(r.p40) + '</p>', 'Delete', () => {
-      S.rates = S.rates.filter(x => x.id !== dl.dataset.del);
-      save(); drawLib(); toast('Deleted');
-    });
-  }
-});
-['#fq', '#fpol', '#fpod', '#fcar', '#fgrp'].forEach(s => {
-  const el = $(s);
-  const clear = () => { RATE_SEL.clear(); RATE_LAST = null; };
-  const typing = el.tagName === 'INPUT' && el.type !== 'checkbox';
-  const later = debounce(drawLib, 180);
-  el.addEventListener('input', () => { clear(); if (typing) later(); else drawLib(); });
-  el.addEventListener('change', () => { clear(); drawLib(); });
-});
-$('#fReset').onclick = () => {
-  ['#fq', '#fpol', '#fpod', '#fcar'].forEach(s => { $(s).value = ''; });
-  RATE_DATES.clear(); setDateOpen(false);
-  $('#fgrp').checked = true; SORTS.lib = { k: '', d: 1 }; RATE_SEL.clear(); RATE_LAST = null; drawLib();
-};
-RateTable.bindSort($('#libTable'), SORTS.lib, drawLib);
+  ['#fq', '#fpol', '#fpod', '#fcar', '#fgrp'].forEach(s => {
+    const el = $(s);
+    const clear = () => { rateSel.clear(); rateLast = null; };
+    const typing = el.tagName === 'INPUT' && el.type !== 'checkbox';
+    const later = debounce(draw, 180);
+    el.addEventListener('input', () => { clear(); if (typing) later(); else draw(); });
+    el.addEventListener('change', () => { clear(); draw(); });
+  });
+  $('#fReset').onclick = () => {
+    ['#fq', '#fpol', '#fpod', '#fcar'].forEach(s => { $(s).value = ''; });
+    rateDates.clear(); setDateOpen(false);
+    $('#fgrp').checked = true; sort = { k: '', d: 1 }; rateSel.clear(); rateLast = null; draw();
+  };
+  RateTable.bindSort($('#libTable'), sort, draw);
+
+  return { draw, dateMenuOpen: () => dateOpen, closeDateMenu: () => setDateOpen(false) };
+})();
 </script>
 <script>
 /* ---------- 出报价 ---------- */
@@ -2517,8 +2514,8 @@ function drawPick() {
     if (pod && r.pod !== pod) return false;
     if (q && flat([r.carrier, r.pol, r.pod, r.note].join(' ')).indexOf(q) < 0) return false;
     return true;
-  }), SORTS.pick);
-  const st = SORTS.pick;
+  }), PICK_SORT);
+  const st = PICK_SORT;
   PICK_ROWS = rows.map(r => r.id);
 
   let h = '<colgroup><col style="width:4%"><col style="width:18%"><col style="width:18%"><col style="width:11%"><col style="width:11%"><col style="width:9%"><col style="width:14%"><col style="width:8%"><col style="width:7%"></colgroup>' +
@@ -3020,7 +3017,7 @@ $('#btnTpl').onclick = openTpls;
 $('#btnLocal').onclick = openLocals;
 $('#btnReset').onclick = () => { QDIRTY = false; drawOut(true); };
 
-RateTable.bindSort($('#pickTable'), SORTS.pick, drawPick);
+RateTable.bindSort($('#pickTable'), PICK_SORT, drawPick);
 /* 表头一次选完当前筛选，再点一次全取消 */
 $('#pickTable').addEventListener('change', e => {
   if (e.target.id === 'pickAll') {
@@ -3351,7 +3348,7 @@ $('#btnSaveQuote').onclick = () => {
 /* ---------- 键盘 ---------- */
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
-    if (typeof DATE_OPEN !== 'undefined' && DATE_OPEN) { setDateOpen(false); e.preventDefault(); return; }
+    if (Rates.dateMenuOpen()) { Rates.closeDateMenu(); e.preventDefault(); return; }
     const m = $('#modal');
     if (m && !m.classList.contains('hidden')) { hideModal(); e.preventDefault(); }
     return;
@@ -3726,7 +3723,7 @@ $('#fileIn').onchange = e => {
       }
       if (!Array.isArray(o.rates) && !Array.isArray(o.tpls)) throw new Error('bad shape');
       const n = mergeIn(o);
-      save(); drawLib(); drawRec();
+      save(); Rates.draw(); drawRec();
       if ((location.hash || '').slice(1) === 'quote') drawQuote();
       const bits = [];
       if (n.add) bits.push('+' + n.add);
