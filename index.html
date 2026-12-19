@@ -3163,11 +3163,13 @@ function drawRec() {
   const cq = CUSTQ.trim().toLowerCase();
   const cs = cq ? allC.filter(c => c.name.toLowerCase().indexOf(cq) >= 0) : allC;
   const cshow = cs.slice(0, CUSTN);
+  const used = new Map();
+  S.quotes.forEach(q => used.set(q.cust, (used.get(q.cust) || 0) + 1));
   let h = '<colgroup><col style="width:44%"><col style="width:26%"><col style="width:14%"><col style="width:16%"></colgroup>' +
     '<thead><tr><th>Customer</th><th>Markup</th><th class="n">Used</th><th></th></tr></thead><tbody>';
   if (!cs.length) h += '<tr><td colspan="4"><div class="empty">' + (allC.length ? 'No match' : 'No customers yet') + '</div></td></tr>';
   cshow.forEach(c => {
-    const n = S.quotes.filter(q => q.cust === c.name).length;
+    const n = used.get(c.name) || 0;
     h += '<tr><td class="car" title="' + esc(c.name) + '">' + esc(c.name) + '</td>' +
       '<td class="mono">' + (c.mkType === 'pct' ? '+' + c.mkVal + '%' : '+$' + fmt(c.mkVal) + '/box') + '</td>' +
       '<td class="n">' + n + '</td>' +
@@ -3181,9 +3183,8 @@ function drawRec() {
   $('#custTable').innerHTML = h + '</tbody>';
 
   [...RECSEL].forEach(id => { if (!S.quotes.some(q => q.id === id)) RECSEL.delete(id); });
-  const all = S.quotes.slice().sort((a, b) => b.ts - a.ts);
-  const term = RECQ.trim().toLowerCase();
-  const list = term ? all.filter(q => recHay(q).indexOf(term) >= 0) : all;
+  const view = recList();
+  const all = view.all, list = view.list;
   const show = list.slice(0, RECN);
   let k = '<colgroup><col style="width:4%"><col style="width:14%"><col style="width:16%"><col style="width:19%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:19%"></colgroup>' +
     '<thead><tr><th class="cb"><label><input type="checkbox" id="recAll" title="Select all" aria-label="Select all quotes"></label></th><th>Date</th><th>Customer</th><th>Lane</th><th>Carrier</th><th class="n">20GP</th><th class="n">40HQ</th><th></th></tr></thead><tbody>';
@@ -3208,22 +3209,19 @@ function drawRec() {
   }
   $('#recTable').innerHTML = k + '</tbody>';
   const cnt = $('#recCount');
-  if (cnt) cnt.textContent = term ? list.length + ' of ' + all.length : String(all.length);
+  if (cnt) cnt.textContent = view.term ? list.length + ' of ' + all.length : String(all.length);
   const ca = $('#recClearAll'); if (ca) ca.hidden = !all.length;
-  const pick = list.filter(q => RECSEL.has(q.id)).length;
-  const hall = $('#recAll');
-  if (hall) {
-    hall.disabled = !list.length;
-    hall.checked = pick > 0 && pick === list.length;
-    hall.indeterminate = pick > 0 && pick < list.length;
-  }
-  const bar = $('#recSel');
-  if (bar) { bar.hidden = !RECSEL.size; const n = $('#recSelN'); if (n) n.textContent = RECSEL.size; }
+  paintRecSel(list);
 }
 function recHay(q) {
   return [q.cust || '', q.text || '', tstamp(q.ts)]
     .concat((q.items || []).map(i => (i.carrier || '') + ' ' + (i.pol || '') + ' ' + (i.pod || '')))
     .join(' ').toLowerCase();
+}
+function recList() {
+  const all = S.quotes.slice().sort((a, b) => b.ts - a.ts);
+  const term = RECQ.trim().toLowerCase();
+  return { all: all, list: term ? all.filter(q => recHay(q).indexOf(term) >= 0) : all, term: term };
 }
 $('#custTable').addEventListener('click', e => {
   if (e.target.closest('#custMore')) { CUSTN += CUSTSTEP; drawRec(); return; }
@@ -3258,14 +3256,12 @@ function askDeleteQuotes(ids, all) {
     });
   const k = $('#modal [data-k]'); if (k) k.classList.add('danger');
 }
-function paintRecSel() {
+function paintRecSel(list) {
   $('#recTable').querySelectorAll('[data-pick]').forEach(cb => {
     const on = RECSEL.has(cb.dataset.pick);
     cb.checked = on;
     const tr = cb.closest('tr'); if (tr) tr.classList.toggle('on', on);
   });
-  const term = RECQ.trim().toLowerCase();
-  const list = term ? S.quotes.filter(q => recHay(q).indexOf(term) >= 0) : S.quotes.slice();
   const pick = list.filter(q => RECSEL.has(q.id)).length;
   const hall = $('#recAll');
   if (hall) {
@@ -3278,23 +3274,14 @@ function paintRecSel() {
 }
 $('#recTable').addEventListener('change', e => {
   if (e.target.id === 'recAll') {
-    const term = RECQ.trim().toLowerCase();
-    const list = term ? S.quotes.filter(q => recHay(q).indexOf(term) >= 0) : S.quotes.slice();
+    const list = recList().list;
     if (e.target.checked) list.forEach(q => RECSEL.add(q.id)); else list.forEach(q => RECSEL.delete(q.id));
-    paintRecSel(); return;
+    paintRecSel(list); return;
   }
   const p = e.target.closest('[data-pick]');
   if (!p) return;
   if (e.target.checked) RECSEL.add(p.dataset.pick); else RECSEL.delete(p.dataset.pick);
-  paintRecSel();
-});
-$('#recTable').addEventListener('click', e => {
-  if (e.target.closest('button, a, input, label, select')) return;
-  const tr = e.target.closest('tr[data-qrow]'); if (!tr) return;
-  if (String(window.getSelection())) return;
-  const id = tr.dataset.qrow;
-  if (RECSEL.has(id)) RECSEL.delete(id); else RECSEL.add(id);
-  paintRecSel();
+  paintRecSel(recList().list);
 });
 $('#recSelDel').onclick = () => askDeleteQuotes([...RECSEL]);
 $('#recSelClear').onclick = () => { RECSEL.clear(); drawRec(); };
@@ -3306,8 +3293,7 @@ $('#recTable').addEventListener('click', e => {
     const q = S.quotes.find(x => x.id === v.dataset.view);
     if (!q) return;
     modal('Quote — ' + (q.cust || ''), '<pre class="out plain">' + esc(q.text) + '</pre>', 'Close', () => {});
-    const btns = $('#modal').querySelectorAll('.mfoot .btn');
-    if (btns[1]) btns[1].onclick = () => hideModal();
+    return;
   }
   if (re) {
     const q = S.quotes.find(x => x.id === re.dataset.re);
@@ -3317,6 +3303,7 @@ $('#recTable').addEventListener('click', e => {
     QSEL = ids; $('#qCust').value = q.cust || '';
     go('quote'); drawQuote(); drawOut();
     toast(ids.length < q.items.length ? 'Some rates gone — loaded ' + ids.length : 'Loaded as before');
+    return;
   }
   if (dq) {
     const q = S.quotes.find(x => x.id === dq.dataset.dq);
@@ -3324,7 +3311,14 @@ $('#recTable').addEventListener('click', e => {
     modal('Delete quote', '<p class="mtxt">' + esc(q.cust || '—') + ' · ' + tstamp(q.ts) + '</p>', 'Delete', () => {
       S.quotes = S.quotes.filter(x => x.id !== dq.dataset.dq); save(); drawRec(); toast('Deleted');
     });
+    return;
   }
+  if (e.target.closest('button, a, input, label, select')) return;
+  const tr = e.target.closest('tr[data-qrow]'); if (!tr) return;
+  if (String(window.getSelection())) return;
+  const id = tr.dataset.qrow;
+  if (RECSEL.has(id)) RECSEL.delete(id); else RECSEL.add(id);
+  paintRecSel(recList().list);
 });
 
 /* ---------- 键盘 ---------- */
